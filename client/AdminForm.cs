@@ -11,11 +11,16 @@ public class AdminForm : Form
 {
     private readonly ClientConnection connection = new();
 
+    private WebRtcPeer? peer;
+
     private TextBox serverUrl = new();
     private TextBox targetId = new();
+
     private Label adminIdLabel = new();
     private Label statusLabel = new();
     private Label resultLabel = new();
+
+    private PictureBox screenView = new();
 
     private Button connectButton = new();
     private Button requestButton = new();
@@ -24,8 +29,8 @@ public class AdminForm : Form
     public AdminForm()
     {
         Text = "REMOTE EYE - Admin";
-        Size = new Size(850, 600);
-        MinimumSize = new Size(700, 500);
+        Size = new Size(1100, 780);
+        MinimumSize = new Size(900, 650);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(8, 14, 27);
         ForeColor = Color.White;
@@ -45,39 +50,37 @@ public class AdminForm : Form
             });
         };
 
-        connection.MessageReceived += HandleMessage;
+        connection.MessageReceived += message =>
+        {
+            _ = HandleMessageAsync(message);
+        };
     }
 
     private void BuildInterface()
     {
-        Label title = new()
+        Controls.Add(new Label
         {
             Text = "REMOTE EYE",
-            Font = new Font("Segoe UI", 28, FontStyle.Bold),
+            Font = new Font("Segoe UI", 26, FontStyle.Bold),
             ForeColor = Color.DeepSkyBlue,
-            Location = new Point(35, 25),
+            Location = new Point(30, 20),
             AutoSize = true
-        };
+        });
 
-        Controls.Add(title);
-
-        Label subtitle = new()
+        Controls.Add(new Label
         {
             Text = "ADMIN CONTROL PANEL",
-            Font = new Font("Segoe UI", 16, FontStyle.Bold),
-            Location = new Point(40, 100),
+            Location = new Point(35, 75),
             AutoSize = true
-        };
+        });
 
-        Controls.Add(subtitle);
-
-        AddLabel("SERVER ADDRESS", 40, 155);
+        AddLabel("SERVER ADDRESS", 35, 115);
 
         serverUrl = new TextBox
         {
             Text = "wss://YOUR-SERVER-URL",
-            Location = new Point(40, 185),
-            Size = new Size(520, 35),
+            Location = new Point(35, 145),
+            Size = new Size(500, 32),
             BackColor = Color.FromArgb(17, 29, 49),
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle
@@ -86,8 +89,7 @@ public class AdminForm : Form
         Controls.Add(serverUrl);
 
         connectButton = MakeButton(
-            "CONNECT",
-            580, 182,
+            "CONNECT", 550, 142,
             Color.FromArgb(2, 132, 199)
         );
 
@@ -96,92 +98,105 @@ public class AdminForm : Form
 
         Controls.Add(connectButton);
 
-        Panel panel = new()
+        Panel controlPanel = new()
         {
-            Location = new Point(40, 250),
-            Size = new Size(750, 260),
-            BackColor = Color.FromArgb(17, 29, 49),
-            BorderStyle = BorderStyle.FixedSingle
+            Location = new Point(35, 195),
+            Size = new Size(1000, 150),
+            BackColor = Color.FromArgb(17, 29, 49)
         };
 
-        Controls.Add(panel);
+        Controls.Add(controlPanel);
 
-        Label adminTitle = new()
+        controlPanel.Controls.Add(new Label
         {
             Text = "YOUR ADMIN ID",
-            Location = new Point(25, 20),
+            Location = new Point(20, 15),
             AutoSize = true,
             ForeColor = Color.LightGray
-        };
-
-        panel.Controls.Add(adminTitle);
+        });
 
         adminIdLabel = new Label
         {
             Text = "NOT CONNECTED",
-            Location = new Point(25, 48),
+            Location = new Point(20, 42),
             AutoSize = true,
-            Font = new Font("Segoe UI", 22, FontStyle.Bold),
+            Font = new Font("Segoe UI", 18, FontStyle.Bold),
             ForeColor = Color.DeepSkyBlue
         };
 
-        panel.Controls.Add(adminIdLabel);
+        controlPanel.Controls.Add(adminIdLabel);
 
-        Label clientTitle = new()
+        controlPanel.Controls.Add(new Label
         {
             Text = "CLIENT COMPUTER ID",
-            Location = new Point(25, 105),
+            Location = new Point(400, 15),
             AutoSize = true,
             ForeColor = Color.LightGray
-        };
-
-        panel.Controls.Add(clientTitle);
+        });
 
         targetId = new TextBox
         {
-            Location = new Point(25, 135),
-            Size = new Size(400, 35),
+            Location = new Point(400, 45),
+            Size = new Size(300, 32),
             BackColor = Color.FromArgb(8, 14, 27),
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle
         };
 
-        panel.Controls.Add(targetId);
+        controlPanel.Controls.Add(targetId);
 
         requestButton = MakeButton(
-            "SEND REQUEST",
-            445, 132,
+            "SEND REQUEST", 720, 42,
             Color.FromArgb(2, 132, 199)
         );
 
         requestButton.Click += async (s, e) =>
             await SendConnectionRequestAsync();
 
-        panel.Controls.Add(requestButton);
+        controlPanel.Controls.Add(requestButton);
 
         statusLabel = new Label
         {
             Text = "SERVER: OFFLINE",
-            Location = new Point(25, 190),
+            Location = new Point(20, 95),
             AutoSize = true,
             ForeColor = Color.Orange
         };
 
-        panel.Controls.Add(statusLabel);
+        controlPanel.Controls.Add(statusLabel);
 
         resultLabel = new Label
         {
             Text = "Waiting for connection...",
-            Location = new Point(25, 220),
+            Location = new Point(400, 95),
             AutoSize = true,
             ForeColor = Color.LightGreen
         };
 
-        panel.Controls.Add(resultLabel);
+        controlPanel.Controls.Add(resultLabel);
+
+        Controls.Add(new Label
+        {
+            Text = "CLIENT LIVE SCREEN",
+            Location = new Point(35, 365),
+            AutoSize = true,
+            Font = new Font("Segoe UI", 14, FontStyle.Bold),
+            ForeColor = Color.DeepSkyBlue
+        });
+
+        screenView = new PictureBox
+        {
+            Location = new Point(35, 400),
+            Size = new Size(1000, 270),
+            BackColor = Color.Black,
+            BorderStyle = BorderStyle.FixedSingle,
+            SizeMode = PictureBoxSizeMode.Zoom
+        };
+
+        Controls.Add(screenView);
 
         disconnectButton = MakeButton(
-            "DISCONNECT",
-            40, 525,
+            "DISCONNECT", 35, 690,
             Color.FromArgb(190, 45, 65)
         );
 
@@ -212,7 +227,7 @@ public class AdminForm : Form
         {
             Text = text,
             Location = new Point(x, y),
-            Size = new Size(150, 40),
+            Size = new Size(150, 38),
             BackColor = color,
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat
@@ -264,18 +279,17 @@ public class AdminForm : Form
             targetId = id
         });
 
-        resultLabel.Text = "Connection request sending...";
+        resultLabel.Text = "REQUEST SENDING...";
     }
 
-    private void HandleMessage(string message)
+    private async Task HandleMessageAsync(string message)
     {
         try
         {
             using JsonDocument doc = JsonDocument.Parse(message);
-
             JsonElement root = doc.RootElement;
 
-            if (!root.TryGetProperty("type", out var typeElement))
+            if (!root.TryGetProperty("type", out JsonElement typeElement))
                 return;
 
             string type = typeElement.GetString() ?? "";
@@ -283,6 +297,7 @@ public class AdminForm : Form
             switch (type)
             {
                 case "registered":
+                {
                     string id = root.GetProperty("id").GetString() ?? "";
 
                     SafeUI(() =>
@@ -290,39 +305,64 @@ public class AdminForm : Form
                         adminIdLabel.Text = id;
                         resultLabel.Text = "ADMIN REGISTERED";
                     });
+
                     break;
+                }
 
                 case "request_sent":
                     SafeUI(() =>
-                        resultLabel.Text = "REQUEST SENT - WAITING FOR CLIENT");
+                        resultLabel.Text = "WAITING FOR CLIENT APPROVAL");
                     break;
 
                 case "accepted":
                     SafeUI(() =>
-                    {
-                        resultLabel.Text = "CONNECTION APPROVED";
-                        MessageBox.Show(
-                            "Client approved the connection.",
-                            "REMOTE EYE",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Information
-                        );
-                    });
+                        resultLabel.Text = "CLIENT APPROVED - CONNECTING");
+
+                    await StartVideoConnectionAsync();
                     break;
+
+                case "answer":
+                {
+                    if (peer == null)
+                        return;
+
+                    await peer.SetRemoteDescriptionAsync(
+                        GetPayloadJson(root)
+                    );
+
+                    SafeUI(() =>
+                        resultLabel.Text = "WEBRTC ANSWER RECEIVED");
+
+                    break;
+                }
+
+                case "ice":
+                {
+                    if (peer == null)
+                        return;
+
+                    peer.AddIceCandidate(GetPayloadJson(root));
+                    break;
+                }
 
                 case "rejected":
                     SafeUI(() =>
                         resultLabel.Text = "CLIENT REJECTED REQUEST");
+
+                    await CleanupPeerAsync();
                     break;
 
                 case "disconnected":
                     SafeUI(() =>
                         resultLabel.Text = "SESSION DISCONNECTED");
+
+                    await CleanupPeerAsync();
                     break;
 
                 case "error":
-                    string error = root.TryGetProperty(
-                        "message", out var msg)
+                {
+                    string error =
+                        root.TryGetProperty("message", out JsonElement msg)
                         ? msg.GetString() ?? "Unknown error"
                         : "Unknown error";
 
@@ -331,22 +371,115 @@ public class AdminForm : Form
                         resultLabel.Text = "ERROR: " + error;
                         MessageBox.Show(error, "REMOTE EYE");
                     });
+
                     break;
+                }
             }
         }
-        catch (JsonException)
+        catch (Exception ex)
         {
             SafeUI(() =>
-                resultLabel.Text = "Invalid server message");
+                MessageBox.Show(ex.Message, "REMOTE EYE ERROR"));
         }
+    }
+
+    private string GetPayloadJson(JsonElement root)
+    {
+        if (!root.TryGetProperty("payload", out JsonElement payload))
+            throw new InvalidOperationException(
+                "Missing signaling payload."
+            );
+
+        return payload.ValueKind == JsonValueKind.String
+            ? payload.GetString() ?? ""
+            : payload.GetRawText();
+    }
+
+    private async Task StartVideoConnectionAsync()
+    {
+        await CleanupPeerAsync();
+
+        peer = new WebRtcPeer(receiveOnly: true);
+
+        peer.LocalIceCandidateReady += candidate =>
+        {
+            using JsonDocument candidateDoc =
+                JsonDocument.Parse(candidate);
+
+            _ = connection.SendAsync(new
+            {
+                type = "ice",
+                payload = candidateDoc.RootElement.Clone()
+            });
+        };
+
+        peer.ConnectionStateChanged += state =>
+        {
+            SafeUI(() =>
+                resultLabel.Text = "WEBRTC: " + state);
+        };
+
+        peer.VideoFrameReceived += bitmap =>
+        {
+            SafeUI(() =>
+            {
+                Image? oldImage = screenView.Image;
+                screenView.Image = bitmap;
+                oldImage?.Dispose();
+            });
+        };
+
+        string offer = await peer.CreateOfferAsync();
+
+        using JsonDocument offerDoc = JsonDocument.Parse(offer);
+
+        await connection.SendAsync(new
+        {
+            type = "offer",
+            payload = offerDoc.RootElement.Clone()
+        });
+
+        SafeUI(() =>
+            resultLabel.Text = "VIDEO OFFER SENT - WAITING...");
+    }
+
+    private async Task CleanupPeerAsync()
+    {
+        if (peer != null)
+        {
+            peer.Dispose();
+            peer = null;
+        }
+
+        if (screenView.Image != null)
+        {
+            Image oldImage = screenView.Image;
+            screenView.Image = null;
+            oldImage.Dispose();
+        }
+
+        await Task.CompletedTask;
     }
 
     private async Task DisconnectAdminAsync()
     {
-        await connection.DisconnectAsync();
+        try
+        {
+            await connection.SendAsync(new
+            {
+                type = "disconnect"
+            });
 
-        adminIdLabel.Text = "NOT CONNECTED";
-        resultLabel.Text = "DISCONNECTED";
+            await CleanupPeerAsync();
+            await connection.DisconnectAsync();
+
+            adminIdLabel.Text = "NOT CONNECTED";
+            resultLabel.Text = "DISCONNECTED";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Disconnect Error");
+        }
     }
 
     private void SafeUI(Action action)
@@ -362,8 +495,12 @@ public class AdminForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        peer?.Dispose();
         connection.Dispose();
+
+        if (screenView.Image != null)
+            screenView.Image.Dispose();
+
         base.OnFormClosed(e);
     }
 }
-
