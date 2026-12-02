@@ -1,23 +1,27 @@
 
 using System;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace RemoteEye.Client;
 
 public class MainForm : Form
 {
+    private readonly ClientSession session = new();
+
+    private TextBox serverUrl = new();
     private Label idLabel = new();
     private Label statusLabel = new();
-    private Button requestButton = new();
+    private Label requestLabel = new();
+    private Button connectButton = new();
     private Button disconnectButton = new();
 
-    private readonly string computerId =
-        "RE-" + Guid.NewGuid().ToString("N")[..10].ToUpper();
+    private string pendingRequestId = "";
 
     public MainForm()
     {
-        Text = "REMOT EYE - Client";
+        Text = "REMOTE EYE - Client";
         Size = new Size(850, 600);
         MinimumSize = new Size(700, 500);
         StartPosition = FormStartPosition.CenterScreen;
@@ -26,14 +30,15 @@ public class MainForm : Form
         Font = new Font("Segoe UI", 10);
 
         BuildInterface();
+        ConnectEvents();
     }
 
     private void BuildInterface()
     {
-        Label logo = new Label
+        Label logo = new()
         {
-            Text = "REMOT EYE",
-            Font = new Font("Segoe UI", 23, FontStyle.Bold),
+            Text = "REMOTE EYE",
+            Font = new Font("Segoe UI", 26, FontStyle.Bold),
             ForeColor = Color.DeepSkyBlue,
             Location = new Point(35, 25),
             AutoSize = true
@@ -41,34 +46,67 @@ public class MainForm : Form
 
         Controls.Add(logo);
 
-        Label heading = new Label
+        Label heading = new()
         {
-            Text = "Client Computer",
-            Font = new Font("Segoe UI", 20, FontStyle.Bold),
-            ForeColor = Color.White,
-            Location = new Point(40, 105),
+            Text = "CLIENT COMPUTER",
+            Font = new Font("Segoe UI", 18, FontStyle.Bold),
+            Location = new Point(40, 100),
             AutoSize = true
         };
 
         Controls.Add(heading);
 
-        Panel panel = new Panel
+        Label serverTitle = new()
         {
-            Location = new Point(40, 165),
-            Size = new Size(750, 280),
+            Text = "SERVER ADDRESS",
+            Location = new Point(40, 160),
+            AutoSize = true,
+            ForeColor = Color.LightGray
+        };
+
+        Controls.Add(serverTitle);
+
+        serverUrl = new TextBox
+        {
+            Text = "wss://YOUR-SERVER-URL",
+            Location = new Point(40, 190),
+            Size = new Size(520, 35),
             BackColor = Color.FromArgb(17, 29, 49),
-            BorderStyle = BorderStyle.FixedSingle,
-            Anchor = AnchorStyles.Top |
-                     AnchorStyles.Left |
-                     AnchorStyles.Right
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        Controls.Add(serverUrl);
+
+        connectButton = new Button
+        {
+            Text = "CONNECT",
+            Location = new Point(580, 187),
+            Size = new Size(150, 40),
+            BackColor = Color.FromArgb(2, 132, 199),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+
+        connectButton.Click += async (s, e) =>
+            await ConnectToServerAsync();
+
+        Controls.Add(connectButton);
+
+        Panel panel = new()
+        {
+            Location = new Point(40, 260),
+            Size = new Size(750, 230),
+            BackColor = Color.FromArgb(17, 29, 49),
+            BorderStyle = BorderStyle.FixedSingle
         };
 
         Controls.Add(panel);
 
-        Label idTitle = new Label
+        Label idTitle = new()
         {
             Text = "YOUR COMPUTER ID",
-            Location = new Point(30, 30),
+            Location = new Point(25, 25),
             AutoSize = true,
             ForeColor = Color.LightGray
         };
@@ -77,92 +115,201 @@ public class MainForm : Form
 
         idLabel = new Label
         {
-            Text = computerId,
-            Location = new Point(30, 65),
+            Text = "NOT CONNECTED",
+            Location = new Point(25, 55),
             AutoSize = true,
-            Font = new Font("Segoe UI", 25, FontStyle.Bold),
+            Font = new Font("Segoe UI", 23, FontStyle.Bold),
             ForeColor = Color.DeepSkyBlue
         };
 
         panel.Controls.Add(idLabel);
 
-        Button copyButton = new Button
-        {
-            Text = "COPY ID",
-            Location = new Point(30, 125),
-            Size = new Size(120, 40),
-            BackColor = Color.FromArgb(2, 132, 199),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat
-        };
-
-        copyButton.Click += (s, e) =>
-        {
-            Clipboard.SetText(computerId);
-            MessageBox.Show("Computer ID copied!");
-        };
-
-        panel.Controls.Add(copyButton);
-
         statusLabel = new Label
         {
-            Text = "SERVER: NOT CONNECTED",
-            Location = new Point(30, 190),
+            Text = "SERVER: OFFLINE",
+            Location = new Point(25, 115),
             AutoSize = true,
             ForeColor = Color.Orange
         };
 
         panel.Controls.Add(statusLabel);
 
-        requestButton = new Button
+        requestLabel = new Label
         {
-            Text = "TEST PERMISSION",
-            Location = new Point(40, 470),
-            Size = new Size(190, 45),
-            BackColor = Color.FromArgb(2, 132, 199),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat
+            Text = "Waiting for connection requests...",
+            Location = new Point(25, 160),
+            AutoSize = true,
+            ForeColor = Color.LightGreen
         };
 
-        requestButton.Click += (s, e) =>
-        {
-            DialogResult result = MessageBox.Show(
-                "DEMO ADMIN is requesting access.\n\n" +
-                "Do you want to accept this test request?",
-                "REMOT EYE - Permission Request",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question
-            );
-
-            if (result == DialogResult.Yes)
-            {
-                statusLabel.Text =
-                    "DEMO PERMISSION ACCEPTED - NOT CONNECTED";
-            }
-            else
-            {
-                statusLabel.Text = "REQUEST REJECTED";
-            }
-        };
-
-        Controls.Add(requestButton);
+        panel.Controls.Add(requestLabel);
 
         disconnectButton = new Button
         {
-            Text = "CLOSE APPLICATION",
-            Location = new Point(250, 470),
-            Size = new Size(190, 45),
+            Text = "DISCONNECT",
+            Location = new Point(40, 510),
+            Size = new Size(180, 40),
             BackColor = Color.FromArgb(190, 45, 65),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat
         };
 
-        disconnectButton.Click += (s, e) =>
-        {
-            Close();
-        };
+        disconnectButton.Click += async (s, e) =>
+            await DisconnectFromServerAsync();
 
         Controls.Add(disconnectButton);
     }
-}
 
+    private void ConnectEvents()
+    {
+        session.StatusChanged += status =>
+        {
+            SafeUI(() =>
+            {
+                statusLabel.Text = "SERVER: " + status;
+                statusLabel.ForeColor =
+                    status == "ONLINE"
+                    ? Color.LightGreen
+                    : Color.Orange;
+            });
+        };
+
+        session.ComputerIdReceived += id =>
+        {
+            SafeUI(() =>
+            {
+                idLabel.Text = id;
+                requestLabel.Text = "Computer registered successfully";
+            });
+        };
+
+        session.AccessRequestReceived += (requestId, adminId) =>
+        {
+            SafeUI(() =>
+                HandleConnectionRequest(requestId, adminId));
+        };
+
+        session.SessionAccepted += sessionId =>
+        {
+            SafeUI(() =>
+            {
+                requestLabel.Text = "SESSION APPROVED";
+                MessageBox.Show(
+                    "Connection approved.\nSession ID: " + sessionId,
+                    "REMOTE EYE",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information
+                );
+            });
+        };
+
+        session.ErrorReceived += error =>
+        {
+            SafeUI(() =>
+            {
+                MessageBox.Show(
+                    error,
+                    "REMOTE EYE ERROR",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            });
+        };
+    }
+
+    private async Task ConnectToServerAsync()
+    {
+        string url = serverUrl.Text.Trim();
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
+            (uri.Scheme != "ws" && uri.Scheme != "wss"))
+        {
+            MessageBox.Show(
+                "Enter a valid WebSocket URL (ws:// or wss://)."
+            );
+            return;
+        }
+
+        connectButton.Enabled = false;
+
+        try
+        {
+            await session.ConnectAsync(url);
+        }
+        finally
+        {
+            connectButton.Enabled = true;
+        }
+    }
+
+    private void HandleConnectionRequest(
+        string requestId,
+        string adminId)
+    {
+        pendingRequestId = requestId;
+
+        requestLabel.Text = "Connection request from: " + adminId;
+
+        DialogResult result = MessageBox.Show(
+            "An Admin wants to connect to your computer.\n\n" +
+            "Admin ID: " + adminId +
+            "\n\nDo you want to allow this connection?",
+            "REMOTE EYE - Permission Request",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question
+        );
+
+        _ = RespondToRequestAsync(
+            requestId,
+            result == DialogResult.Yes
+        );
+    }
+
+    private async Task RespondToRequestAsync(
+        string requestId,
+        bool accepted)
+    {
+        try
+        {
+            if (accepted)
+            {
+                await session.AcceptRequestAsync(requestId);
+                requestLabel.Text = "CONNECTION APPROVED";
+            }
+            else
+            {
+                await session.RejectRequestAsync(requestId);
+                requestLabel.Text = "CONNECTION REJECTED";
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Connection Error");
+        }
+    }
+
+    private async Task DisconnectFromServerAsync()
+    {
+        await session.DisconnectAsync();
+
+        idLabel.Text = "NOT CONNECTED";
+        requestLabel.Text = "Waiting for connection requests...";
+    }
+
+    private void SafeUI(Action action)
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+
+        if (InvokeRequired)
+            BeginInvoke(action);
+        else
+            action();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        session.Dispose();
+        base.OnFormClosed(e);
+    }
+}
