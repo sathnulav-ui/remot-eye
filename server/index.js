@@ -16,7 +16,7 @@ const PORT = process.env.PORT || 10000;
 
 app.get("/", (req, res) => {
   res.json({
-    name: "REMOT EYE",
+    name: "REMOTE EYE",
     status: "online",
     service: "Connection Server",
     version: "1.0.0"
@@ -41,15 +41,8 @@ function removeSession(sessionId) {
   const session = sessions.get(sessionId);
   if (!session) return;
 
-  send(session.admin, {
-    type: "disconnected",
-    message: "Client disconnected"
-  });
-
-  send(session.client, {
-    type: "disconnected",
-    message: "Admin disconnected"
-  });
+  send(session.admin, { type: "disconnected" });
+  send(session.client, { type: "disconnected" });
 
   sessions.delete(sessionId);
 }
@@ -61,7 +54,7 @@ wss.on("connection", (ws) => {
 
   send(ws, {
     type: "connected",
-    message: "Welcome to REMOT EYE Server"
+    message: "Welcome to REMOTE EYE Server"
   });
 
   ws.on("message", (raw) => {
@@ -76,7 +69,6 @@ wss.on("connection", (ws) => {
       });
     }
 
-    // Register a computer or admin
     if (data.type === "register") {
       if (ws.role) return;
 
@@ -103,7 +95,6 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // Admin requests a connection
     if (data.type === "request") {
       if (ws.role !== "admin") return;
 
@@ -125,23 +116,19 @@ wss.on("connection", (ws) => {
 
       send(client, {
         type: "connection_request",
-        requestId: requestId,
+        requestId,
         adminId: ws.id
       });
 
       send(ws, {
         type: "request_sent",
-        requestId: requestId
+        requestId
       });
 
       return;
     }
 
-    // Client accepts or rejects
-    if (
-      data.type === "accept" ||
-      data.type === "reject"
-    ) {
+    if (data.type === "accept" || data.type === "reject") {
       if (ws.role !== "client") return;
 
       const request = pending.get(data.requestId);
@@ -151,9 +138,7 @@ wss.on("connection", (ws) => {
       pending.delete(data.requestId);
 
       if (data.type === "reject") {
-        send(request.admin, {
-          type: "rejected"
-        });
+        send(request.admin, { type: "rejected" });
         return;
       }
 
@@ -161,35 +146,73 @@ wss.on("connection", (ws) => {
 
       sessions.set(sessionId, {
         admin: request.admin,
-        client: ws
+        client: ws,
+        controlEnabled: false
       });
 
       ws.sessionId = sessionId;
       request.admin.sessionId = sessionId;
 
-      send(ws, {
-        type: "accepted",
-        sessionId: sessionId
-      });
+      send(ws, { type: "accepted", sessionId });
+      send(request.admin, { type: "accepted", sessionId });
 
-      send(request.admin, {
-        type: "accepted",
-        sessionId: sessionId
+      return;
+    }
+
+    const session = sessions.get(ws.sessionId);
+
+    if (!session) return;
+
+    // Admin asks for separate mouse and keyboard permission.
+    if (data.type === "control_request") {
+      if (ws !== session.admin) return;
+
+      send(session.client, {
+        type: "control_permission_request",
+        adminId: ws.id
       });
 
       return;
     }
 
-    // Relay WebRTC signaling only to approved peers
+    // Only the connected client can grant or revoke control.
+    if (data.type === "control_permission") {
+      if (ws !== session.client) return;
+
+      session.controlEnabled = data.allowed === true;
+
+      send(session.admin, {
+        type: "control_permission",
+        allowed: session.controlEnabled
+      });
+
+      return;
+    }
+
+    // Only approved Admin input can reach the Client.
+    if (data.type === "remote_input") {
+      if (ws !== session.admin || !session.controlEnabled) return;
+
+      if (!data.payload || typeof data.payload !== "object") return;
+
+      const inputType = data.payload.action;
+
+      if (!["mouse_move", "mouse_click", "key_down", "key_up"].includes(inputType)) {
+        return;
+      }
+
+      send(session.client, {
+        type: "remote_input",
+        payload: data.payload
+      });
+
+      return;
+    }
+
     if (["offer", "answer", "ice"].includes(data.type)) {
-      const session = sessions.get(ws.sessionId);
-
-      if (!session) return;
-
-      const peer =
-        session.admin === ws
-          ? session.client
-          : session.admin;
+      const peer = session.admin === ws
+        ? session.client
+        : session.admin;
 
       send(peer, {
         type: data.type,
@@ -199,11 +222,8 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // End session
     if (data.type === "disconnect") {
-      if (ws.sessionId) {
-        removeSession(ws.sessionId);
-      }
+      removeSession(ws.sessionId);
     }
   });
 
@@ -229,6 +249,5 @@ wss.on("connection", (ws) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("REMOT EYE Server running on port " + PORT);
+  console.log("REMOTE EYE Server running on port " + PORT);
 });
-
