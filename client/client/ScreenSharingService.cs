@@ -14,7 +14,7 @@ public sealed class ScreenSharingService : IDisposable
     private CancellationTokenSource? cancellation;
     private Task? captureTask;
 
-    public event Action<byte[]>? VideoFrameReady;
+    public event Action<uint, byte[]>? VideoFrameReady;
     public event Action<string>? ErrorOccurred;
 
     public bool IsRunning =>
@@ -23,10 +23,11 @@ public sealed class ScreenSharingService : IDisposable
 
     public ScreenSharingService()
     {
-        videoEncoder.FrameEncoded += frame =>
-        {
-            VideoFrameReady?.Invoke(frame);
-        };
+        videoEncoder.FrameEncoded +=
+            (duration, frame) =>
+            {
+                VideoFrameReady?.Invoke(duration, frame);
+            };
     }
 
     public bool Start()
