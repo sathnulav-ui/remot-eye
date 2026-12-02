@@ -1,6 +1,7 @@
 
 using System;
 using System.Drawing;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -8,7 +9,10 @@ namespace RemoteEye.Client;
 
 public class MainForm : Form
 {
-    private readonly ClientSession session = new();
+    private readonly ClientConnection connection = new();
+
+    private WebRtcPeer? peer;
+    private ScreenVideoSession? screenSession;
 
     private TextBox serverUrl = new();
     private Label idLabel = new();
@@ -17,7 +21,8 @@ public class MainForm : Form
     private Button connectButton = new();
     private Button disconnectButton = new();
 
-    private string pendingRequestId = "";
+    private bool permissionGranted;
+    private bool closing;
 
     public MainForm()
     {
@@ -30,7 +35,23 @@ public class MainForm : Form
         Font = new Font("Segoe UI", 10);
 
         BuildInterface();
-        ConnectEvents();
+
+        connection.StatusChanged += status =>
+        {
+            SafeUI(() =>
+            {
+                statusLabel.Text = "SERVER: " + status;
+                statusLabel.ForeColor =
+                    status == "SERVER CONNECTED"
+                    ? Color.LightGreen
+                    : Color.Orange;
+            });
+        };
+
+        connection.MessageReceived += message =>
+        {
+            _ = HandleServerMessageAsync(message);
+        };
     }
 
     private void BuildInterface()
@@ -56,15 +77,13 @@ public class MainForm : Form
 
         Controls.Add(heading);
 
-        Label serverTitle = new()
+        Controls.Add(new Label
         {
             Text = "SERVER ADDRESS",
             Location = new Point(40, 160),
             AutoSize = true,
             ForeColor = Color.LightGray
-        };
-
-        Controls.Add(serverTitle);
+        });
 
         serverUrl = new TextBox
         {
@@ -103,15 +122,13 @@ public class MainForm : Form
 
         Controls.Add(panel);
 
-        Label idTitle = new()
+        panel.Controls.Add(new Label
         {
             Text = "YOUR COMPUTER ID",
             Location = new Point(25, 25),
             AutoSize = true,
             ForeColor = Color.LightGray
-        };
-
-        panel.Controls.Add(idTitle);
+        });
 
         idLabel = new Label
         {
@@ -160,63 +177,6 @@ public class MainForm : Form
         Controls.Add(disconnectButton);
     }
 
-    private void ConnectEvents()
-    {
-        session.StatusChanged += status =>
-        {
-            SafeUI(() =>
-            {
-                statusLabel.Text = "SERVER: " + status;
-                statusLabel.ForeColor =
-                    status == "ONLINE"
-                    ? Color.LightGreen
-                    : Color.Orange;
-            });
-        };
-
-        session.ComputerIdReceived += id =>
-        {
-            SafeUI(() =>
-            {
-                idLabel.Text = id;
-                requestLabel.Text = "Computer registered successfully";
-            });
-        };
-
-        session.AccessRequestReceived += (requestId, adminId) =>
-        {
-            SafeUI(() =>
-                HandleConnectionRequest(requestId, adminId));
-        };
-
-        session.SessionAccepted += sessionId =>
-        {
-            SafeUI(() =>
-            {
-                requestLabel.Text = "SESSION APPROVED";
-                MessageBox.Show(
-                    "Connection approved.\nSession ID: " + sessionId,
-                    "REMOTE EYE",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information
-                );
-            });
-        };
-
-        session.ErrorReceived += error =>
-        {
-            SafeUI(() =>
-            {
-                MessageBox.Show(
-                    error,
-                    "REMOTE EYE ERROR",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error
-                );
-            });
-        };
-    }
-
     private async Task ConnectToServerAsync()
     {
         string url = serverUrl.Text.Trim();
@@ -225,7 +185,7 @@ public class MainForm : Form
             (uri.Scheme != "ws" && uri.Scheme != "wss"))
         {
             MessageBox.Show(
-                "Enter a valid WebSocket URL (ws:// or wss://)."
+                "Enter a valid WebSocket URL."
             );
             return;
         }
@@ -234,7 +194,7 @@ public class MainForm : Form
 
         try
         {
-            await session.ConnectAsync(url);
+            await connection.ConnectAsync(url, "client");
         }
         finally
         {
@@ -242,14 +202,169 @@ public class MainForm : Form
         }
     }
 
-    private void HandleConnectionRequest(
+    private async Task HandleServerMessageAsync(string message)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(message);
+            JsonElement root = doc.RootElement;
+
+            if (!root.TryGetProperty("type", out JsonElement typeElement))
+                return;
+
+            string type = typeElement.GetString() ?? "";
+
+            switch (type)
+            {
+                case "registered":
+                {
+                    string id = root.GetProperty("id").GetString() ?? "";
+
+                    SafeUI(() =>
+                    {
+                        idLabel.Text = id;
+                        requestLabel.Text = "Computer registered successfully";
+                    });
+
+                    break;
+                }
+
+                case "connection_request":
+                {
+                    string requestId =
+                        root.GetProperty("requestId").GetString() ?? "";
+
+                    string adminId =
+                        root.GetProperty("adminId").GetString() ?? "";
+
+                    SafeUI(() =>
+                    {
+                        _ = HandleConnectionRequestAsync(
+                            requestId,
+                            adminId
+                        );
+                    });
+
+                    break;
+                }
+
+                case "accepted":
+                {
+                    SafeUI(() =>
+                        requestLabel.Text = "CONNECTION APPROVED");
+
+                    await PrepareVideoSessionAsync();
+                    break;
+                }
+
+                case "offer":
+                {
+                    if (peer == null)
+                        return;
+
+                    string offer = GetPayloadJson(root);
+
+                    string answer =
+                        await peer.CreateAnswerAsync(offer);
+
+                    using JsonDocument answerDoc =
+                        JsonDocument.Parse(answer);
+
+                    await connection.SendAsync(new
+                    {
+                        type = "answer",
+                        payload = answerDoc.RootElement.Clone()
+                    });
+
+                    SafeUI(() =>
+                        requestLabel.Text = "WEBRTC ANSWER SENT");
+
+                    break;
+                }
+
+                case "answer":
+                {
+                    if (peer == null)
+                        return;
+
+                    await peer.SetRemoteDescriptionAsync(
+                        GetPayloadJson(root)
+                    );
+
+                    SafeUI(() =>
+                        requestLabel.Text = "WEBRTC CONNECTED");
+
+                    break;
+                }
+
+                case "ice":
+                {
+                    if (peer == null)
+                        return;
+
+                    peer.AddIceCandidate(
+                        GetPayloadJson(root)
+                    );
+
+                    break;
+                }
+
+                case "rejected":
+                {
+                    SafeUI(() =>
+                        requestLabel.Text = "CONNECTION REJECTED");
+
+                    await CleanupVideoSessionAsync();
+                    break;
+                }
+
+                case "disconnected":
+                {
+                    SafeUI(() =>
+                        requestLabel.Text = "SESSION DISCONNECTED");
+
+                    await CleanupVideoSessionAsync();
+                    break;
+                }
+
+                case "error":
+                {
+                    string error =
+                        root.TryGetProperty("message", out JsonElement msg)
+                            ? msg.GetString() ?? "Unknown error"
+                            : "Unknown error";
+
+                    SafeUI(() =>
+                        MessageBox.Show(error, "REMOTE EYE ERROR"));
+
+                    break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            SafeUI(() =>
+                MessageBox.Show(
+                    ex.Message,
+                    "REMOTE EYE ERROR"
+                ));
+        }
+    }
+
+    private string GetPayloadJson(JsonElement root)
+    {
+        if (!root.TryGetProperty("payload", out JsonElement payload))
+            throw new InvalidOperationException("Missing signaling payload.");
+
+        return payload.ValueKind == JsonValueKind.String
+            ? payload.GetString() ?? ""
+            : payload.GetRawText();
+    }
+
+    private async Task HandleConnectionRequestAsync(
         string requestId,
         string adminId)
     {
-        pendingRequestId = requestId;
-
-        requestLabel.Text = "Connection request from: " + adminId;
-
         DialogResult result = MessageBox.Show(
             "An Admin wants to connect to your computer.\n\n" +
             "Admin ID: " + adminId +
@@ -259,26 +374,26 @@ public class MainForm : Form
             MessageBoxIcon.Question
         );
 
-        _ = RespondToRequestAsync(
-            requestId,
-            result == DialogResult.Yes
-        );
-    }
-
-    private async Task RespondToRequestAsync(
-        string requestId,
-        bool accepted)
-    {
         try
         {
-            if (accepted)
+            if (result == DialogResult.Yes)
             {
-                await session.AcceptRequestAsync(requestId);
+                await connection.SendAsync(new
+                {
+                    type = "accept",
+                    requestId = requestId
+                });
+
                 requestLabel.Text = "CONNECTION APPROVED";
             }
             else
             {
-                await session.RejectRequestAsync(requestId);
+                await connection.SendAsync(new
+                {
+                    type = "reject",
+                    requestId = requestId
+                });
+
                 requestLabel.Text = "CONNECTION REJECTED";
             }
         }
@@ -288,12 +403,95 @@ public class MainForm : Form
         }
     }
 
+    private async Task PrepareVideoSessionAsync()
+    {
+        await CleanupVideoSessionAsync();
+
+        peer = new WebRtcPeer();
+
+        peer.LocalIceCandidateReady += candidate =>
+        {
+            using JsonDocument candidateDoc =
+                JsonDocument.Parse(candidate);
+
+            _ = connection.SendAsync(new
+            {
+                type = "ice",
+                payload = candidateDoc.RootElement.Clone()
+            });
+        };
+
+        peer.ConnectionStateChanged += state =>
+        {
+            SafeUI(() =>
+                requestLabel.Text = "WEBRTC: " + state);
+        };
+
+        ScreenSharingService sharing = new();
+
+        screenSession = new ScreenVideoSession(
+            peer,
+            sharing
+        );
+
+        screenSession.ErrorOccurred += error =>
+        {
+            SafeUI(() =>
+                MessageBox.Show(error, "Screen Sharing Error"));
+        };
+
+        permissionGranted = screenSession.Start();
+
+        if (!permissionGranted)
+        {
+            requestLabel.Text = "SCREEN SHARING NOT ALLOWED";
+
+            await connection.SendAsync(new
+            {
+                type = "disconnect"
+            });
+
+            await CleanupVideoSessionAsync();
+            return;
+        }
+
+        requestLabel.Text = "SCREEN SHARING STARTED";
+    }
+
+    private async Task CleanupVideoSessionAsync()
+    {
+        if (screenSession != null)
+        {
+            await screenSession.StopAsync();
+            screenSession.Dispose();
+            screenSession = null;
+        }
+
+        peer?.Dispose();
+        peer = null;
+
+        permissionGranted = false;
+    }
+
     private async Task DisconnectFromServerAsync()
     {
-        await session.DisconnectAsync();
+        try
+        {
+            await connection.SendAsync(new
+            {
+                type = "disconnect"
+            });
 
-        idLabel.Text = "NOT CONNECTED";
-        requestLabel.Text = "Waiting for connection requests...";
+            await CleanupVideoSessionAsync();
+            await connection.DisconnectAsync();
+
+            idLabel.Text = "NOT CONNECTED";
+            requestLabel.Text = "Waiting for connection requests...";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Disconnect Error");
+        }
     }
 
     private void SafeUI(Action action)
@@ -309,7 +507,12 @@ public class MainForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        session.Dispose();
+        closing = true;
+
+        screenSession?.Dispose();
+        peer?.Dispose();
+        connection.Dispose();
+
         base.OnFormClosed(e);
     }
 }
