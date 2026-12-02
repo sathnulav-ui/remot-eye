@@ -24,7 +24,10 @@ public class AdminForm : Form
 
     private Button connectButton = new();
     private Button requestButton = new();
+    private Button controlButton = new();
     private Button disconnectButton = new();
+
+    private bool controlPermissionGranted;
 
     public AdminForm()
     {
@@ -35,6 +38,7 @@ public class AdminForm : Form
         BackColor = Color.FromArgb(8, 14, 27);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
+        KeyPreview = true;
 
         BuildInterface();
 
@@ -54,6 +58,9 @@ public class AdminForm : Form
         {
             _ = HandleMessageAsync(message);
         };
+
+        KeyDown += AdminKeyDown;
+        KeyUp += AdminKeyUp;
     }
 
     private void BuildInterface()
@@ -85,7 +92,6 @@ public class AdminForm : Form
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle
         };
-
         Controls.Add(serverUrl);
 
         connectButton = MakeButton(
@@ -104,7 +110,6 @@ public class AdminForm : Form
             Size = new Size(1000, 150),
             BackColor = Color.FromArgb(17, 29, 49)
         };
-
         Controls.Add(controlPanel);
 
         controlPanel.Controls.Add(new Label
@@ -123,7 +128,6 @@ public class AdminForm : Form
             Font = new Font("Segoe UI", 18, FontStyle.Bold),
             ForeColor = Color.DeepSkyBlue
         };
-
         controlPanel.Controls.Add(adminIdLabel);
 
         controlPanel.Controls.Add(new Label
@@ -142,7 +146,6 @@ public class AdminForm : Form
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle
         };
-
         controlPanel.Controls.Add(targetId);
 
         requestButton = MakeButton(
@@ -162,7 +165,6 @@ public class AdminForm : Form
             AutoSize = true,
             ForeColor = Color.Orange
         };
-
         controlPanel.Controls.Add(statusLabel);
 
         resultLabel = new Label
@@ -172,7 +174,6 @@ public class AdminForm : Form
             AutoSize = true,
             ForeColor = Color.LightGreen
         };
-
         controlPanel.Controls.Add(resultLabel);
 
         Controls.Add(new Label
@@ -190,10 +191,24 @@ public class AdminForm : Form
             Size = new Size(1000, 270),
             BackColor = Color.Black,
             BorderStyle = BorderStyle.FixedSingle,
-            SizeMode = PictureBoxSizeMode.Zoom
+            SizeMode = PictureBoxSizeMode.Zoom,
+            TabStop = true
         };
 
+        screenView.MouseMove += ScreenViewMouseMove;
+        screenView.MouseDown += ScreenViewMouseDown;
+
         Controls.Add(screenView);
+
+        controlButton = MakeButton(
+            "REQUEST MOUSE / KEYBOARD", 230, 690,
+            Color.FromArgb(2, 132, 199)
+        );
+        controlButton.Size = new Size(260, 38);
+        controlButton.Enabled = false;
+        controlButton.Click += async (s, e) =>
+            await RequestControlAsync();
+        Controls.Add(controlButton);
 
         disconnectButton = MakeButton(
             "DISCONNECT", 35, 690,
@@ -305,7 +320,6 @@ public class AdminForm : Form
                         adminIdLabel.Text = id;
                         resultLabel.Text = "ADMIN REGISTERED";
                     });
-
                     break;
                 }
 
@@ -316,10 +330,34 @@ public class AdminForm : Form
 
                 case "accepted":
                     SafeUI(() =>
-                        resultLabel.Text = "CLIENT APPROVED - CONNECTING");
+                    {
+                        resultLabel.Text = "CLIENT APPROVED - CONNECTING";
+                        controlButton.Enabled = true;
+                    });
 
                     await StartVideoConnectionAsync();
                     break;
+
+                case "control_permission":
+                {
+                    bool allowed =
+                        root.TryGetProperty("allowed", out JsonElement value) &&
+                        value.GetBoolean();
+
+                    controlPermissionGranted = allowed;
+
+                    SafeUI(() =>
+                    {
+                        controlButton.Text = allowed
+                            ? "CONTROL ENABLED"
+                            : "REQUEST MOUSE / KEYBOARD";
+
+                        resultLabel.Text = allowed
+                            ? "CLIENT ALLOWED REMOTE CONTROL"
+                            : "CLIENT DENIED OR REVOKED CONTROL";
+                    });
+                    break;
+                }
 
                 case "answer":
                 {
@@ -332,7 +370,6 @@ public class AdminForm : Form
 
                     SafeUI(() =>
                         resultLabel.Text = "WEBRTC ANSWER RECEIVED");
-
                     break;
                 }
 
@@ -353,8 +390,14 @@ public class AdminForm : Form
                     break;
 
                 case "disconnected":
+                    controlPermissionGranted = false;
+
                     SafeUI(() =>
-                        resultLabel.Text = "SESSION DISCONNECTED");
+                    {
+                        controlButton.Enabled = false;
+                        controlButton.Text = "REQUEST MOUSE / KEYBOARD";
+                        resultLabel.Text = "SESSION DISCONNECTED";
+                    });
 
                     await CleanupPeerAsync();
                     break;
@@ -371,7 +414,6 @@ public class AdminForm : Form
                         resultLabel.Text = "ERROR: " + error;
                         MessageBox.Show(error, "REMOTE EYE");
                     });
-
                     break;
                 }
             }
@@ -443,8 +485,154 @@ public class AdminForm : Form
             resultLabel.Text = "VIDEO OFFER SENT - WAITING...");
     }
 
+    private async Task RequestControlAsync()
+    {
+        if (!connection.IsConnected || peer == null)
+        {
+            MessageBox.Show("Connect to a client first.");
+            return;
+        }
+
+        if (controlPermissionGranted)
+        {
+            MessageBox.Show(
+                "Remote control is already enabled. " +
+                "The Client can revoke permission at any time."
+            );
+            return;
+        }
+
+        await connection.SendAsync(new
+        {
+            type = "control_request"
+        });
+
+        resultLabel.Text = "WAITING FOR MOUSE / KEYBOARD APPROVAL";
+    }
+
+    private void ScreenViewMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (!controlPermissionGranted || screenView.Image == null)
+            return;
+
+        Rectangle display = GetDisplayedImageRectangle();
+
+        if (display.Width <= 0 || display.Height <= 0)
+            return;
+
+        if (!display.Contains(e.Location))
+            return;
+
+        double x = (double)(e.X - display.X) / display.Width;
+        double y = (double)(e.Y - display.Y) / display.Height;
+
+        SendRemoteInput(new
+        {
+            action = "mouse_move",
+            x,
+            y
+        });
+    }
+
+    private void ScreenViewMouseDown(object? sender, MouseEventArgs e)
+    {
+        screenView.Focus();
+
+        if (!controlPermissionGranted)
+            return;
+
+        string button = e.Button switch
+        {
+            MouseButtons.Left => "left",
+            MouseButtons.Right => "right",
+            MouseButtons.Middle => "middle",
+            _ => ""
+        };
+
+        if (button == "")
+            return;
+
+        SendRemoteInput(new
+        {
+            action = "mouse_click",
+            button
+        });
+    }
+
+    private Rectangle GetDisplayedImageRectangle()
+    {
+        if (screenView.Image == null)
+            return Rectangle.Empty;
+
+        float imageWidth = screenView.Image.Width;
+        float imageHeight = screenView.Image.Height;
+
+        float scale = Math.Min(
+            (float)screenView.ClientSize.Width / imageWidth,
+            (float)screenView.ClientSize.Height / imageHeight
+        );
+
+        int width = (int)(imageWidth * scale);
+        int height = (int)(imageHeight * scale);
+
+        int x = (screenView.ClientSize.Width - width) / 2;
+        int y = (screenView.ClientSize.Height - height) / 2;
+
+        return new Rectangle(x, y, width, height);
+    }
+
+    private void AdminKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!controlPermissionGranted || !screenView.Focused)
+            return;
+
+        SendRemoteInput(new
+        {
+            action = "key_down",
+            key = (int)e.KeyCode
+        });
+
+        e.Handled = true;
+        e.SuppressKeyPress = true;
+    }
+
+    private void AdminKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (!controlPermissionGranted || !screenView.Focused)
+            return;
+
+        SendRemoteInput(new
+        {
+            action = "key_up",
+            key = (int)e.KeyCode
+        });
+
+        e.Handled = true;
+        e.SuppressKeyPress = true;
+    }
+
+    private void SendRemoteInput(object payload)
+    {
+        if (!controlPermissionGranted || !connection.IsConnected)
+            return;
+
+        _ = connection.SendAsync(new
+        {
+            type = "remote_input",
+            payload
+        });
+    }
+
     private async Task CleanupPeerAsync()
     {
+        controlPermissionGranted = false;
+
+        SafeUI(() =>
+        {
+            controlButton.Enabled = false;
+            controlButton.Text = "REQUEST MOUSE / KEYBOARD";
+        });
+
         if (peer != null)
         {
             peer.Dispose();
@@ -465,6 +653,8 @@ public class AdminForm : Form
     {
         try
         {
+            controlPermissionGranted = false;
+
             await connection.SendAsync(new
             {
                 type = "disconnect"
