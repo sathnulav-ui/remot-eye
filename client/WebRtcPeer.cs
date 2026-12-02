@@ -1,5 +1,6 @@
 
 using System;
+using System.Text.Json;
 using System.Threading.Tasks;
 using SIPSorcery.Net;
 
@@ -20,7 +21,7 @@ public sealed class WebRtcPeer : IDisposable
             if (candidate != null)
             {
                 LocalIceCandidateReady?.Invoke(
-                    System.Text.Json.JsonSerializer.Serialize(candidate)
+                    JsonSerializer.Serialize(candidate)
                 );
             }
         };
@@ -33,25 +34,34 @@ public sealed class WebRtcPeer : IDisposable
 
         await peer.setLocalDescription(offer);
 
-        return System.Text.Json.JsonSerializer.Serialize(offer);
+        return JsonSerializer.Serialize(offer);
     }
 
-    public async Task SetRemoteDescriptionAsync(string description)
+    public Task SetRemoteDescriptionAsync(string description)
     {
         RTCSessionDescriptionInit remote =
-            System.Text.Json.JsonSerializer.Deserialize<RTCSessionDescriptionInit>(
+            JsonSerializer.Deserialize<RTCSessionDescriptionInit>(
                 description
             ) ?? throw new InvalidOperationException(
                 "Invalid remote description."
             );
 
-        await peer.setRemoteDescription(remote);
+        var result = peer.setRemoteDescription(remote);
+
+        if (result != SetDescriptionResultEnum.OK)
+        {
+            throw new InvalidOperationException(
+                "Remote description failed: " + result
+            );
+        }
+
+        return Task.CompletedTask;
     }
 
     public void AddIceCandidate(string candidateJson)
     {
         RTCIceCandidateInit candidate =
-            System.Text.Json.JsonSerializer.Deserialize<RTCIceCandidateInit>(
+            JsonSerializer.Deserialize<RTCIceCandidateInit>(
                 candidateJson
             ) ?? throw new InvalidOperationException(
                 "Invalid ICE candidate."
@@ -62,8 +72,6 @@ public sealed class WebRtcPeer : IDisposable
 
     public void Dispose()
     {
-        peer.close("Application closed");
         peer.Dispose();
     }
 }
-
