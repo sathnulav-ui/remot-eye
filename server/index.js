@@ -6,13 +6,18 @@ const { WebSocketServer, WebSocket } = require("ws");
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server });
+
+const wss = new WebSocketServer({
+  server,
+  maxPayload: 64 * 1024
+});
 
 const clients = new Map();
 const pending = new Map();
 const sessions = new Map();
 
 const PORT = process.env.PORT || 10000;
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
 
 app.get("/", (req, res) => {
   res.json({
@@ -37,12 +42,25 @@ function makeId() {
   return crypto.randomBytes(5).toString("hex").toUpperCase();
 }
 
+function safeTokenCompare(received, expected) {
+  if (typeof received !== "string" || !expected) return false;
+
+  const a = Buffer.from(received, "utf8");
+  const b = Buffer.from(expected, "utf8");
+
+  return a.length === b.length &&
+    crypto.timingSafeEqual(a, b);
+}
+
 function removeSession(sessionId) {
   const session = sessions.get(sessionId);
   if (!session) return;
 
   send(session.admin, { type: "disconnected" });
   send(session.client, { type: "disconnected" });
+
+  session.admin.sessionId = null;
+  session.client.sessionId = null;
 
   sessions.delete(sessionId);
 }
@@ -69,6 +87,8 @@ wss.on("connection", (ws) => {
       });
     }
 
+    if (!data || typeof data.type !== "string") return;
+
     if (data.type === "register") {
       if (ws.role) return;
 
@@ -77,6 +97,19 @@ wss.on("connection", (ws) => {
           type: "error",
           message: "Invalid role"
         });
+      }
+
+      // Admin must provide the secret configured on the server.
+      if (data.role === "admin") {
+        if (!safeTokenCompare(data.token, ADMIN_TOKEN)) {
+          send(ws, {
+            type: "error",
+            message: "Admin authentication failed"
+          });
+
+          ws.close(1008, "Authentication failed");
+          return;
+        }
       }
 
       ws.role = data.role;
@@ -95,8 +128,17 @@ wss.on("connection", (ws) => {
       return;
     }
 
+    if (!ws.role) {
+      return send(ws, {
+        type: "error",
+        message: "Register first"
+      });
+    }
+
     if (data.type === "request") {
       if (ws.role !== "admin") return;
+
+      if (typeof data.targetId !== "string") return;
 
       const client = clients.get(data.targetId);
 
@@ -111,7 +153,7 @@ wss.on("connection", (ws) => {
 
       pending.set(requestId, {
         admin: ws,
-        client: client
+        client
       });
 
       send(client, {
@@ -163,7 +205,6 @@ wss.on("connection", (ws) => {
 
     if (!session) return;
 
-    // Admin asks for separate mouse and keyboard permission.
     if (data.type === "control_request") {
       if (ws !== session.admin) return;
 
@@ -175,7 +216,6 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // Only the connected client can grant or revoke control.
     if (data.type === "control_permission") {
       if (ws !== session.client) return;
 
@@ -189,15 +229,13 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // Only approved Admin input can reach the Client.
     if (data.type === "remote_input") {
       if (ws !== session.admin || !session.controlEnabled) return;
-
       if (!data.payload || typeof data.payload !== "object") return;
 
-      const inputType = data.payload.action;
+      const action = data.payload.action;
 
-      if (!["mouse_move", "mouse_click", "key_down", "key_up"].includes(inputType)) {
+      if (!["mouse_move", "mouse_click", "key_down", "key_up"].includes(action)) {
         return;
       }
 
