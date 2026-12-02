@@ -3,6 +3,8 @@ using System;
 using System.Text.Json;
 using System.Threading.Tasks;
 using SIPSorcery.Net;
+using SIPSorceryMedia.Abstractions;
+using Vpx.Net;
 
 namespace RemoteEye.Client;
 
@@ -11,10 +13,18 @@ public sealed class WebRtcPeer : IDisposable
     private readonly RTCPeerConnection peer;
 
     public event Action<string>? LocalIceCandidateReady;
+    public event Action<string>? ConnectionStateChanged;
 
     public WebRtcPeer()
     {
-        peer = new RTCPeerConnection();
+        peer = new RTCPeerConnection(null);
+
+        MediaStreamTrack videoTrack = new MediaStreamTrack(
+            Vp8NetVideoEncoderEndPoint.SupportedFormats,
+            MediaStreamStatusEnum.SendOnly
+        );
+
+        peer.addTrack(videoTrack);
 
         peer.onicecandidate += candidate =>
         {
@@ -24,6 +34,11 @@ public sealed class WebRtcPeer : IDisposable
                     JsonSerializer.Serialize(candidate)
                 );
             }
+        };
+
+        peer.onconnectionstatechange += state =>
+        {
+            ConnectionStateChanged?.Invoke(state.ToString());
         };
     }
 
@@ -81,6 +96,14 @@ public sealed class WebRtcPeer : IDisposable
             );
 
         peer.addIceCandidate(candidate);
+    }
+
+    public void SendVideoFrame(uint duration, byte[] frame)
+    {
+        if (peer.connectionState == RTCPeerConnectionState.connected)
+        {
+            peer.SendVideo(duration, frame);
+        }
     }
 
     public void Dispose()
