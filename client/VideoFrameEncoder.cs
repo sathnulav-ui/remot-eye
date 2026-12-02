@@ -10,24 +10,18 @@ namespace RemoteEye.Client;
 
 public sealed class VideoFrameEncoder : IDisposable
 {
-    private readonly VP8Codec codec;
     private readonly Vp8NetVideoEncoderEndPoint encoder;
 
     public event Action<uint, byte[]>? FrameEncoded;
 
     public VideoFrameEncoder()
     {
-        codec = new VP8Codec();
-
-        encoder = new Vp8NetVideoEncoderEndPoint(codec);
+        encoder = new Vp8NetVideoEncoderEndPoint();
 
         encoder.OnVideoSourceEncodedSample +=
             (duration, encodedFrame) =>
             {
-                FrameEncoded?.Invoke(
-                    duration,
-                    encodedFrame
-                );
+                FrameEncoded?.Invoke(duration, encodedFrame);
             };
     }
 
@@ -65,29 +59,18 @@ public sealed class VideoFrameEncoder : IDisposable
 
         try
         {
-            int rowBytes = converted.Width * 3;
+            int stride = Math.Abs(data.Stride);
+            byte[] pixels = new byte[stride * data.Height];
 
-            byte[] pixels = new byte[
-                rowBytes * converted.Height
-            ];
-
-            for (int y = 0; y < converted.Height; y++)
-            {
-                IntPtr rowAddress = IntPtr.Add(
-                    data.Scan0,
-                    y * data.Stride
-                );
-
-                Marshal.Copy(
-                    rowAddress,
-                    pixels,
-                    y * rowBytes,
-                    rowBytes
-                );
-            }
+            Marshal.Copy(
+                data.Scan0,
+                pixels,
+                0,
+                pixels.Length
+            );
 
             encoder.ExternalVideoSourceRawSample(
-                200,
+                100,
                 converted.Width,
                 converted.Height,
                 pixels,
@@ -103,6 +86,5 @@ public sealed class VideoFrameEncoder : IDisposable
     public void Dispose()
     {
         encoder.Dispose();
-        codec.Dispose();
     }
 }
