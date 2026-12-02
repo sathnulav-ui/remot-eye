@@ -1,5 +1,8 @@
 
 using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using SIPSorcery.Net;
@@ -11,20 +14,73 @@ namespace RemoteEye.Client;
 public sealed class WebRtcPeer : IDisposable
 {
     private readonly RTCPeerConnection peer;
+    private readonly Vp8NetVideoEncoderEndPoint videoEndpoint;
 
     public event Action<string>? LocalIceCandidateReady;
     public event Action<string>? ConnectionStateChanged;
+    public event Action<Bitmap>? VideoFrameReceived;
 
-    public WebRtcPeer()
+    public WebRtcPeer(bool receiveOnly = false)
     {
         peer = new RTCPeerConnection(null);
+        videoEndpoint = new Vp8NetVideoEncoderEndPoint();
+
+        MediaStreamStatusEnum direction = receiveOnly
+            ? MediaStreamStatusEnum.RecvOnly
+            : MediaStreamStatusEnum.SendOnly;
 
         MediaStreamTrack videoTrack = new MediaStreamTrack(
             Vp8NetVideoEncoderEndPoint.SupportedFormats,
-            MediaStreamStatusEnum.SendOnly
+            direction
         );
 
         peer.addTrack(videoTrack);
+
+        peer.OnVideoFrameReceived += videoEndpoint.GotVideoFrame;
+
+        peer.OnVideoFormatsNegotiated += formats =>
+        {
+            if (formats.Count > 0)
+                videoEndpoint.SetVideoSinkFormat(formats[0]);
+        };
+
+        videoEndpoint.OnVideoSinkDecodedSample +=
+            (sample, width, height, stride, pixelFormat) =>
+            {
+                if (pixelFormat != VideoPixelFormatsEnum.Bgr)
+                    return;
+
+                Bitmap bitmap = new Bitmap(
+                    width,
+                    height,
+                    PixelFormat.Format24bppRgb
+                );
+
+                BitmapData data = bitmap.LockBits(
+                    new Rectangle(0, 0, width, height),
+                    ImageLockMode.WriteOnly,
+                    PixelFormat.Format24bppRgb
+                );
+
+                try
+                {
+                    for (int y = 0; y < height; y++)
+                    {
+                        Marshal.Copy(
+                            sample,
+                            y * stride,
+                            IntPtr.Add(data.Scan0, y * data.Stride),
+                            Math.Min(stride, Math.Abs(data.Stride))
+                        );
+                    }
+                }
+                finally
+                {
+                    bitmap.UnlockBits(data);
+                }
+
+                VideoFrameReceived?.Invoke(bitmap);
+            };
 
         peer.onicecandidate += candidate =>
         {
@@ -44,8 +100,7 @@ public sealed class WebRtcPeer : IDisposable
 
     public async Task<string> CreateOfferAsync()
     {
-        RTCSessionDescriptionInit offer =
-            peer.createOffer();
+        RTCSessionDescriptionInit offer = peer.createOffer();
 
         await peer.setLocalDescription(offer);
 
@@ -57,8 +112,7 @@ public sealed class WebRtcPeer : IDisposable
     {
         await SetRemoteDescriptionAsync(offerDescription);
 
-        RTCSessionDescriptionInit answer =
-            peer.createAnswer();
+        RTCSessionDescriptionInit answer = peer.createAnswer();
 
         await peer.setLocalDescription(answer);
 
@@ -101,13 +155,12 @@ public sealed class WebRtcPeer : IDisposable
     public void SendVideoFrame(uint duration, byte[] frame)
     {
         if (peer.connectionState == RTCPeerConnectionState.connected)
-        {
             peer.SendVideo(duration, frame);
-        }
     }
 
     public void Dispose()
     {
         peer.Dispose();
+        videoEndpoint.Dispose();
     }
 }
