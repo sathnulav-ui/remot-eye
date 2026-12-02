@@ -41,7 +41,9 @@ public sealed class WebRtcPeer : IDisposable
         peer.OnVideoFormatsNegotiated += formats =>
         {
             if (formats.Count > 0)
+            {
                 videoEndpoint.SetVideoSinkFormat(formats[0]);
+            }
         };
 
         videoEndpoint.OnVideoSinkDecodedSample +=
@@ -50,27 +52,44 @@ public sealed class WebRtcPeer : IDisposable
                 if (pixelFormat != VideoPixelFormatsEnum.Bgr)
                     return;
 
-                Bitmap bitmap = new Bitmap(
-                    width,
-                    height,
+                int frameWidth = checked((int)width);
+                int frameHeight = checked((int)height);
+                int frameStride = checked((int)stride);
+
+                using Bitmap bitmap = new Bitmap(
+                    frameWidth,
+                    frameHeight,
                     PixelFormat.Format24bppRgb
                 );
 
                 BitmapData data = bitmap.LockBits(
-                    new Rectangle(0, 0, width, height),
+                    new Rectangle(
+                        0,
+                        0,
+                        frameWidth,
+                        frameHeight
+                    ),
                     ImageLockMode.WriteOnly,
                     PixelFormat.Format24bppRgb
                 );
 
                 try
                 {
-                    for (int y = 0; y < height; y++)
+                    int copyLength = Math.Min(
+                        frameStride,
+                        Math.Abs(data.Stride)
+                    );
+
+                    for (int y = 0; y < frameHeight; y++)
                     {
                         Marshal.Copy(
                             sample,
-                            y * stride,
-                            IntPtr.Add(data.Scan0, y * data.Stride),
-                            Math.Min(stride, Math.Abs(data.Stride))
+                            checked(y * frameStride),
+                            IntPtr.Add(
+                                data.Scan0,
+                                y * data.Stride
+                            ),
+                            copyLength
                         );
                     }
                 }
@@ -79,7 +98,9 @@ public sealed class WebRtcPeer : IDisposable
                     bitmap.UnlockBits(data);
                 }
 
-                VideoFrameReceived?.Invoke(bitmap);
+                VideoFrameReceived?.Invoke(
+                    (Bitmap)bitmap.Clone()
+                );
             };
 
         peer.onicecandidate += candidate =>
@@ -155,7 +176,9 @@ public sealed class WebRtcPeer : IDisposable
     public void SendVideoFrame(uint duration, byte[] frame)
     {
         if (peer.connectionState == RTCPeerConnectionState.connected)
+        {
             peer.SendVideo(duration, frame);
+        }
     }
 
     public void Dispose()
