@@ -37,6 +37,19 @@ public sealed class WebRtcPeer : IDisposable
         return JsonSerializer.Serialize(offer);
     }
 
+    public async Task<string> CreateAnswerAsync(
+        string offerDescription)
+    {
+        await SetRemoteDescriptionAsync(offerDescription);
+
+        RTCSessionDescriptionInit answer =
+            peer.createAnswer();
+
+        await peer.setLocalDescription(answer);
+
+        return JsonSerializer.Serialize(answer);
+    }
+
     public Task SetRemoteDescriptionAsync(string description)
     {
         RTCSessionDescriptionInit remote =
