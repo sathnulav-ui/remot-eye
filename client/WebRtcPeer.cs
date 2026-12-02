@@ -17,6 +17,12 @@ public sealed class WebRtcPeer : IDisposable
     private readonly RTCPeerConnection peer;
     private readonly Vp8NetVideoEncoderEndPoint videoEndpoint;
 
+    private readonly List<RTCIceCandidateInit> pendingIce = new();
+    private readonly object iceLock = new();
+
+    private bool remoteDescriptionSet;
+    private bool disposed;
+
     public event Action<string>? LocalIceCandidateReady;
     public event Action<string>? ConnectionStateChanged;
     public event Action<Bitmap>? VideoFrameReceived;
@@ -53,9 +59,7 @@ public sealed class WebRtcPeer : IDisposable
         peer.OnVideoFormatsNegotiated += formats =>
         {
             if (formats.Count > 0)
-            {
                 videoEndpoint.SetVideoSinkFormat(formats[0]);
-            }
         };
 
         videoEndpoint.OnVideoSinkDecodedSample +=
@@ -126,6 +130,7 @@ public sealed class WebRtcPeer : IDisposable
     public async Task<string> CreateOfferAsync()
     {
         RTCSessionDescriptionInit offer = peer.createOffer();
+
         await peer.setLocalDescription(offer);
 
         return JsonSerializer.Serialize(offer);
@@ -137,12 +142,14 @@ public sealed class WebRtcPeer : IDisposable
         await SetRemoteDescriptionAsync(offerDescription);
 
         RTCSessionDescriptionInit answer = peer.createAnswer();
+
         await peer.setLocalDescription(answer);
 
         return JsonSerializer.Serialize(answer);
     }
 
-    public Task SetRemoteDescriptionAsync(string description)
+    public async Task SetRemoteDescriptionAsync(
+        string description)
     {
         RTCSessionDescriptionInit remote =
             JsonSerializer.Deserialize<RTCSessionDescriptionInit>(
@@ -160,7 +167,21 @@ public sealed class WebRtcPeer : IDisposable
             );
         }
 
-        return Task.CompletedTask;
+        List<RTCIceCandidateInit> candidates;
+
+        lock (iceLock)
+        {
+            remoteDescriptionSet = true;
+            candidates = new List<RTCIceCandidateInit>(pendingIce);
+            pendingIce.Clear();
+        }
+
+        foreach (RTCIceCandidateInit candidate in candidates)
+        {
+            peer.addIceCandidate(candidate);
+        }
+
+        await Task.CompletedTask;
     }
 
     public void AddIceCandidate(string candidateJson)
@@ -171,6 +192,15 @@ public sealed class WebRtcPeer : IDisposable
             ) ?? throw new InvalidOperationException(
                 "Invalid ICE candidate."
             );
+
+        lock (iceLock)
+        {
+            if (!remoteDescriptionSet)
+            {
+                pendingIce.Add(candidate);
+                return;
+            }
+        }
 
         peer.addIceCandidate(candidate);
     }
@@ -185,7 +215,17 @@ public sealed class WebRtcPeer : IDisposable
 
     public void Dispose()
     {
+        if (disposed)
+            return;
+
+        disposed = true;
+
         peer.Dispose();
         videoEndpoint.Dispose();
+
+        lock (iceLock)
+        {
+            pendingIce.Clear();
+        }
     }
 }
