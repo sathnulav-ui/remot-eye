@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -22,7 +23,18 @@ public sealed class WebRtcPeer : IDisposable
 
     public WebRtcPeer(bool receiveOnly = false)
     {
-        peer = new RTCPeerConnection(null);
+        RTCConfiguration configuration = new RTCConfiguration
+        {
+            iceServers = new List<RTCIceServer>
+            {
+                new RTCIceServer
+                {
+                    urls = "stun:stun.l.google.com:19302"
+                }
+            }
+        };
+
+        peer = new RTCPeerConnection(configuration);
         videoEndpoint = new Vp8NetVideoEncoderEndPoint();
 
         MediaStreamStatusEnum direction = receiveOnly
@@ -63,12 +75,7 @@ public sealed class WebRtcPeer : IDisposable
                 );
 
                 BitmapData data = bitmap.LockBits(
-                    new Rectangle(
-                        0,
-                        0,
-                        frameWidth,
-                        frameHeight
-                    ),
+                    new Rectangle(0, 0, frameWidth, frameHeight),
                     ImageLockMode.WriteOnly,
                     PixelFormat.Format24bppRgb
                 );
@@ -85,10 +92,7 @@ public sealed class WebRtcPeer : IDisposable
                         Marshal.Copy(
                             sample,
                             checked(y * frameStride),
-                            IntPtr.Add(
-                                data.Scan0,
-                                y * data.Stride
-                            ),
+                            IntPtr.Add(data.Scan0, y * data.Stride),
                             copyLength
                         );
                     }
@@ -122,7 +126,6 @@ public sealed class WebRtcPeer : IDisposable
     public async Task<string> CreateOfferAsync()
     {
         RTCSessionDescriptionInit offer = peer.createOffer();
-
         await peer.setLocalDescription(offer);
 
         return JsonSerializer.Serialize(offer);
@@ -134,7 +137,6 @@ public sealed class WebRtcPeer : IDisposable
         await SetRemoteDescriptionAsync(offerDescription);
 
         RTCSessionDescriptionInit answer = peer.createAnswer();
-
         await peer.setLocalDescription(answer);
 
         return JsonSerializer.Serialize(answer);
