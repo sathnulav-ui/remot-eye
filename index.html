@@ -1,1 +1,133 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REMOT EYE | Remote Desktop</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:Segoe UI,Arial,sans-serif;
+  background:#080e1b;color:#fff;
+  min-height:100vh;
+}
+header{
+  height:75px;padding:0 7%;
+  display:flex;align-items:center;
+  justify-content:space-between;
+  background:#101a2d;border-bottom:1px solid #263650;
+}
+.logo{font-size:25px;font-weight:800;letter-spacing:2px}
+.logo span{color:#38bdf8}
+.status{color:#4ade80;font-size:13px}
+main{max-width:1100px;margin:55px auto;padding:20px}
+.welcome{margin-bottom:35px}
+.welcome h1{font-size:32px;margin-bottom:10px}
+.welcome p{color:#91a4bd}
+.grid{
+ display:grid;grid-template-columns:1fr 1fr;
+ gap:22px;
+}
+.card{
+ background:#111d31;border:1px solid #293c58;
+ border-radius:15px;padding:28px;
+}
+.card h2{font-size:20px;margin-bottom:12px}
+.card p{color:#91a4bd;font-size:14px;line-height:1.7}
+input{
+ width:100%;padding:15px;margin:18px 0;
+ border-radius:8px;border:1px solid #344967;
+ background:#091426;color:white;font-size:16px;
+ outline:none;
+}
+input:focus{border-color:#38bdf8}
+button{
+ padding:13px 22px;border:0;border-radius:8px;
+ background:#0284c7;color:white;
+ font-size:15px;font-weight:bold;cursor:pointer;
+}
+button:hover{background:#0369a1}
+.secondary{background:#263750}
+.id{
+ font-size:29px;font-weight:bold;
+ color:#38bdf8;margin:20px 0;
+ letter-spacing:3px;
+}
+.note{
+ margin-top:25px;padding:15px;
+ background:#1b293d;border-radius:9px;
+ color:#a9bdd6;font-size:13px;line-height:1.6;
+}
+footer{text-align:center;padding:35px;color:#71849e;font-size:13px}
+@media(max-width:700px){
+ .grid{grid-template-columns:1fr}
+ main{margin:25px auto}
+ header{padding:0 5%}
+}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">REMOT <span>EYE</span></div>
+ <div class="status">● SYSTEM ONLINE</div>
+</header>
+
+<main>
+ <div class="welcome">
+  <h1>Remote Desktop Control</h1>
+  <p>Welcome to REMOT EYE. Connect to your computer securely.</p>
+ </div>
+
+ <div class="grid">
+  <section class="card">
+   <h2>Connect to Computer</h2>
+   <p>Enter the Remote Computer ID to request a connection.</p>
+   <input id="remoteID" placeholder="Enter Computer ID">
+   <button onclick="connect()">Connect Now →</button>
+   <div id="message" class="note">
+    Enter a valid Computer ID to begin.
+   </div>
+  </section>
+
+  <section class="card">
+   <h2>My Computer</h2>
+   <p>Your computer identification panel.</p>
+   <div class="id">NOT CONNECTED</div>
+   <p>Client application is not connected yet.</p>
+   <div class="note">
+    Your computer will appear here after installing
+    and opening the REMOT EYE Client application.
+   </div>
+  </section>
+ </div>
+
+ <div class="note">
+  <strong>Security Notice</strong><br>
+  Remote access requires the other computer user's
+  explicit permission. The user can reject or disconnect
+  a remote session at any time.
+ </div>
+</main>
+
+<footer>
+ REMOT EYE © 2026 | Secure Remote Desktop Project
+</footer>
+
+<script>
+function connect(){
+ const id=document.getElementById('remoteID').value.trim();
+ const msg=document.getElementById('message');
+
+ if(!id){
+  msg.textContent='Please enter a Computer ID.';
+  return;
+ }
+
+ msg.textContent='Connection interface ready. Server connection is not configured yet.';
+}
+</script>
+</body>
+</html>
+
