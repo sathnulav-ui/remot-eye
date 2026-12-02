@@ -9,23 +9,31 @@ namespace RemoteEye.Client;
 public sealed class ScreenSharingService : IDisposable
 {
     private readonly ScreenCaptureService captureService = new();
+    private readonly VideoFrameEncoder videoEncoder = new();
 
     private CancellationTokenSource? cancellation;
     private Task? captureTask;
 
-    public event Action<byte[]>? FrameReady;
+    public event Action<byte[]>? VideoFrameReady;
     public event Action<string>? ErrorOccurred;
 
     public bool IsRunning =>
         cancellation != null &&
         !cancellation.IsCancellationRequested;
 
+    public ScreenSharingService()
+    {
+        videoEncoder.FrameEncoded += frame =>
+        {
+            VideoFrameReady?.Invoke(frame);
+        };
+    }
+
     public bool Start()
     {
         if (IsRunning)
             return true;
 
-        // Ask the client before capturing their screen.
         if (!ScreenSharingPermission.RequestPermission())
             return false;
 
@@ -48,10 +56,7 @@ public sealed class ScreenSharingService : IDisposable
                 using Bitmap screenshot =
                     captureService.CapturePrimaryScreen();
 
-                byte[] frame =
-                    ScreenFrameEncoder.EncodeJpeg(screenshot, 50);
-
-                FrameReady?.Invoke(frame);
+                videoEncoder.Encode(screenshot);
 
                 await Task.Delay(200, token);
             }
@@ -97,5 +102,7 @@ public sealed class ScreenSharingService : IDisposable
         cancellation?.Cancel();
         cancellation?.Dispose();
         cancellation = null;
+
+        videoEncoder.Dispose();
     }
 }
