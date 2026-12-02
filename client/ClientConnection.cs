@@ -20,10 +20,15 @@ public sealed class ClientConnection : IDisposable
     public bool IsConnected =>
         socket?.State == WebSocketState.Open;
 
-    public async Task ConnectAsync(string serverUrl)
+    public async Task ConnectAsync(
+        string serverUrl,
+        string role = "client")
     {
         if (IsConnected)
             return;
+
+        if (role != "client" && role != "admin")
+            throw new ArgumentException("Invalid role.");
 
         try
         {
@@ -42,14 +47,16 @@ public sealed class ClientConnection : IDisposable
             await SendAsync(new
             {
                 type = "register",
-                role = "client"
+                role = role
             });
 
             _ = ReceiveLoopAsync(cancellation.Token);
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke("CONNECTION ERROR: " + ex.Message);
+            StatusChanged?.Invoke(
+                "CONNECTION ERROR: " + ex.Message
+            );
         }
     }
 
@@ -81,8 +88,7 @@ public sealed class ClientConnection : IDisposable
         }
     }
 
-    private async Task ReceiveLoopAsync(
-        CancellationToken token)
+    private async Task ReceiveLoopAsync(CancellationToken token)
     {
         byte[] buffer = new byte[8192];
 
@@ -141,7 +147,7 @@ public sealed class ClientConnection : IDisposable
             {
                 await socket.CloseAsync(
                     WebSocketCloseStatus.NormalClosure,
-                    "Client disconnected",
+                    "Disconnected",
                     CancellationToken.None
                 );
             }
@@ -165,4 +171,3 @@ public sealed class ClientConnection : IDisposable
         sendLock.Dispose();
     }
 }
-
