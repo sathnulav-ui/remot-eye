@@ -20,16 +20,22 @@ public sealed class ScreenSharingService : IDisposable
         cancellation != null &&
         !cancellation.IsCancellationRequested;
 
-    public void Start()
+    public bool Start()
     {
         if (IsRunning)
-            return;
+            return true;
+
+        // Ask the client before capturing their screen.
+        if (!ScreenSharingPermission.RequestPermission())
+            return false;
 
         cancellation = new CancellationTokenSource();
 
         captureTask = Task.Run(
             () => CaptureLoopAsync(cancellation.Token)
         );
+
+        return true;
     }
 
     private async Task CaptureLoopAsync(
@@ -65,7 +71,10 @@ public sealed class ScreenSharingService : IDisposable
         if (cancellation == null)
             return;
 
-        cancellation.Cancel();
+        CancellationTokenSource current = cancellation;
+        cancellation = null;
+
+        current.Cancel();
 
         if (captureTask != null)
         {
@@ -79,8 +88,7 @@ public sealed class ScreenSharingService : IDisposable
             }
         }
 
-        cancellation.Dispose();
-        cancellation = null;
+        current.Dispose();
         captureTask = null;
     }
 
@@ -91,4 +99,3 @@ public sealed class ScreenSharingService : IDisposable
         cancellation = null;
     }
 }
-
