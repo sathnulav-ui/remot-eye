@@ -1,4 +1,3 @@
-
 name: REMOTE EYE Build
 
 on:
@@ -44,4 +43,17 @@ jobs:
         with:
           name: REMOTE-EYE-Windows
           path: publish/
+          if-no-files-found: error
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows Installer
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer/REMOTE-EYE-Setup.iss'
+
+      - name: Upload Windows Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: REMOTE-EYE-Installer
+          path: installer-output/REMOTE-EYE-Setup-1.0.0.exe
           if-no-files-found: error
