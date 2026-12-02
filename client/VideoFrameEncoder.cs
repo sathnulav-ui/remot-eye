@@ -12,16 +12,21 @@ public sealed class VideoFrameEncoder : IDisposable
 {
     private readonly Vp8NetVideoEncoderEndPoint encoder;
 
-    public event Action<byte[]>? FrameEncoded;
+    public event Action<uint, byte[]>? FrameEncoded;
 
     public VideoFrameEncoder()
     {
-        encoder = new Vp8NetVideoEncoderEndPoint();
+        encoder = new Vp8NetVideoEncoderEndPoint(
+            new VP8Codec()
+        );
 
         encoder.OnVideoSourceEncodedSample +=
             (duration, encodedFrame) =>
             {
-                FrameEncoded?.Invoke(encodedFrame);
+                FrameEncoded?.Invoke(
+                    duration,
+                    encodedFrame
+                );
             };
     }
 
@@ -99,4 +104,3 @@ public sealed class VideoFrameEncoder : IDisposable
         encoder.Dispose();
     }
 }
-
