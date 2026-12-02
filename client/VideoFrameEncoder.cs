@@ -10,15 +10,16 @@ namespace RemoteEye.Client;
 
 public sealed class VideoFrameEncoder : IDisposable
 {
+    private readonly VP8Codec codec;
     private readonly Vp8NetVideoEncoderEndPoint encoder;
 
     public event Action<uint, byte[]>? FrameEncoded;
 
     public VideoFrameEncoder()
     {
-        encoder = new Vp8NetVideoEncoderEndPoint(
-            new VP8Codec()
-        );
+        codec = new VP8Codec();
+
+        encoder = new Vp8NetVideoEncoderEndPoint(codec);
 
         encoder.OnVideoSourceEncodedSample +=
             (duration, encodedFrame) =>
@@ -102,5 +103,6 @@ public sealed class VideoFrameEncoder : IDisposable
     public void Dispose()
     {
         encoder.Dispose();
+        codec.Dispose();
     }
 }
