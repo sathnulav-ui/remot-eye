@@ -11,7 +11,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\REMOTE EYE
 DefaultGroupName=REMOTE EYE
 DisableProgramGroupPage=yes
-OutputDir=installer-output
+OutputDir=../installer-output
 OutputBaseFilename=REMOTE-EYE-Setup-{#MyAppVersion}
 Compression=lzma
 SolidCompression=yes
@@ -27,7 +27,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\REMOTE EYE"; Filename: "{app}\{#MyAppExeName}"
