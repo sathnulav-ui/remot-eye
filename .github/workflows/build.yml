@@ -1,3 +1,4 @@
+
 name: REMOTE EYE Build
 
 on:
@@ -32,5 +33,5 @@ jobs:
         run: node --check index.js
         working-directory: server
 
-      - name: Build Windows Client
+      - name: Build REMOTE EYE Windows App
         run: dotnet build client/RemoteEye.Client.csproj --configuration Release
