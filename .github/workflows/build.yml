@@ -33,5 +33,15 @@ jobs:
         run: node --check index.js
         working-directory: server
 
-      - name: Build REMOTE EYE Windows App
+      - name: Build Windows App
         run: dotnet build client/RemoteEye.Client.csproj --configuration Release
+
+      - name: Publish Windows EXE
+        run: dotnet publish client/RemoteEye.Client.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+
+      - name: Upload Windows App
+        uses: actions/upload-artifact@v4
+        with:
+          name: REMOTE-EYE-Windows
+          path: publish/
+          if-no-files-found: error
