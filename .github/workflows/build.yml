@@ -1,4 +1,3 @@
-
 name: REMOTE EYE Build
 
 on:
@@ -18,12 +17,20 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Install Dependencies
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Server Dependencies
         run: npm install
         working-directory: server
 
-      - name: Build Application
-        run: npm run build
+      - name: Check Server
+        run: node --check index.js
         working-directory: server
+
+      - name: Build Windows Client
+        run: dotnet build client/RemoteEye.Client.csproj --configuration Release
