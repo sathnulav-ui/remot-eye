@@ -13,10 +13,10 @@ internal static class Program
 
         DialogResult choice = MessageBox.Show(
             "Welcome to REMOTE EYE!\n\n" +
-            "YES  = ADMIN (Control another computer)\n\n" +
-            "NO   = CLIENT (Allow remote connection)\n\n" +
+            "YES = ADMIN\n\n" +
+            "NO = CLIENT\n\n" +
             "CANCEL = EXIT",
-            "REMOTE EYE - Select Mode",
+            "REMOTE EYE",
             MessageBoxButtons.YesNoCancel,
             MessageBoxIcon.Information
         );
