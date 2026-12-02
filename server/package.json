@@ -1,18 +1,29 @@
 
-{
-  "name": "remot-eye-server",
-  "version": "1.0.0",
-  "description": "REMOT EYE connection signaling server",
-  "main": "index.js",
-  "scripts": {
-    "start": "node index.js"
-  },
-  "engines": {
-    "node": ">=20"
-  },
-  "dependencies": {
-    "express": "^5.1.0",
-    "ws": "^8.18.3"
-  }
-}
+name: REMOTE EYE Build
 
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Dependencies
+        run: npm install
+        working-directory: server
+
+      - name: Check Server
+        run: node --check index.js
+        working-directory: server
