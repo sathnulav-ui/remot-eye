@@ -19,7 +19,10 @@ const adminRequestWindows = new Map();
 const ADMIN_REQUEST_LIMIT = 8;
 const ADMIN_REQUEST_WINDOW_MS = 60 * 1000;
 const PENDING_REQUEST_TTL_MS = 60 * 1000;
-const CONTROL_REQUEST_TTL_MS = 60 * 1000;
+const CONTROL_REQUEST_TTL_MS = Math.max(
+  100,
+  Number(process.env.CONTROL_REQUEST_TTL_MS) || 60 * 1000
+);
 const CLIENT_PASSWORD_TTL_MS = 5 * 60 * 1000;
 
 const PORT = process.env.PORT || 10000;
