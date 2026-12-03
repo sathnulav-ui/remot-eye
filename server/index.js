@@ -140,23 +140,34 @@ function removeSession(sessionId) {
   const session = sessions.get(sessionId);
   if (!session) return;
 
-  if (session.controlRequestTimer) {
-    clearTimeout(session.controlRequestTimer);
-  }
+  if (session.controlRequestTimer) clearTimeout(session.controlRequestTimer);
 
-  send(session.admin, { type: "disconnected" });
-  send(session.client, { type: "disconnected" });
+  send(session.admin, { type: "disconnected", sessionId });
+  send(session.client, { type: "disconnected", sessionId });
 
-  session.admin.sessionId = null;
-  session.client.sessionId = null;
-
+  session.admin.sessions?.delete(sessionId);
+  if (session.client.sessionId === sessionId) session.client.sessionId = null;
   sessions.delete(sessionId);
+}
+
+function getSessionForMessage(ws, data) {
+  if (ws.role === "client") {
+    return ws.sessionId ? sessions.get(ws.sessionId) : null;
+  }
+  if (ws.role !== "admin") return null;
+
+  const id = typeof data.sessionId === "string"
+    ? data.sessionId
+    : (ws.sessions?.size === 1 ? ws.sessions.values().next().value : null);
+  const session = id ? sessions.get(id) : null;
+  return session?.admin === ws ? session : null;
 }
 
 wss.on("connection", (ws, req) => {
   ws.role = null;
   ws.id = null;
   ws.sessionId = null;
+  ws.sessions = new Set();
   ws.clientIp = getClientIp(req);
 
   send(ws, {
@@ -269,6 +280,10 @@ wss.on("connection", (ws, req) => {
         });
       }
 
+      if (client.sessionId) {
+        return send(ws, { type: "error", message: "This computer is already in an active session." });
+      }
+
       client.oneTimePassword = null;
       client.passwordExpiresAt = 0;
 
@@ -298,7 +313,8 @@ wss.on("connection", (ws, req) => {
       send(client, {
         type: "connection_request",
         requestId,
-        adminId: ws.id
+        adminId: ws.id,
+        sessionId
       });
 
       send(ws, {
@@ -323,7 +339,7 @@ wss.on("connection", (ws, req) => {
         return;
       }
 
-      if (request.admin.readyState !== WebSocket.OPEN) return;
+      if (request.admin.readyState !== WebSocket.OPEN || ws.sessionId) return;
 
       const sessionId = crypto.randomUUID();
 
@@ -336,16 +352,19 @@ wss.on("connection", (ws, req) => {
       });
 
       ws.sessionId = sessionId;
-      request.admin.sessionId = sessionId;
+      request.admin.sessions.add(sessionId);
 
       send(ws, { type: "accepted", sessionId });
-      send(request.admin, { type: "accepted", sessionId });
+      send(request.admin, { type: "accepted", sessionId, clientId: ws.id });
 
       return;
     }
 
-    const session = sessions.get(ws.sessionId);
+    const session = getSessionForMessage(ws, data);
     if (!session) return;
+
+    const sessionId = [...sessions.entries()].find(([, value]) => value === session)?.[0];
+    if (!sessionId) return;
 
     if (data.type === "control_request") {
       if (ws !== session.admin || session.controlEnabled ||
@@ -360,8 +379,8 @@ wss.on("connection", (ws, req) => {
       session.controlRequestTimer = setTimeout(() => {
         session.controlRequestPending = false;
         session.controlRequestTimer = null;
-        send(session.admin, { type: "control_permission_timeout" });
-        send(session.client, { type: "control_permission_expired" });
+        send(session.admin, { type: "control_permission_timeout", sessionId });
+        send(session.client, { type: "control_permission_expired", sessionId });
       }, CONTROL_REQUEST_TTL_MS);
 
       return;
@@ -371,7 +390,7 @@ wss.on("connection", (ws, req) => {
       if (ws !== session.client || typeof data.allowed !== "boolean") return;
 
       if (data.allowed === true && !session.controlRequestPending) {
-        send(session.client, { type: "control_permission_expired" });
+        send(session.client, { type: "control_permission_expired", sessionId });
         return;
       }
 
@@ -385,11 +404,13 @@ wss.on("connection", (ws, req) => {
 
       send(session.admin, {
         type: "control_permission",
-        allowed: session.controlEnabled
+        allowed: session.controlEnabled,
+        sessionId
       });
       send(session.client, {
         type: "control_permission_result",
-        allowed: session.controlEnabled
+        allowed: session.controlEnabled,
+        sessionId
       });
 
       return;
@@ -401,7 +422,8 @@ wss.on("connection", (ws, req) => {
 
       send(session.client, {
         type: "remote_input",
-        payload: data.payload
+        payload: data.payload,
+        sessionId
       });
 
       return;
@@ -416,14 +438,15 @@ wss.on("connection", (ws, req) => {
 
       send(peer, {
         type: data.type,
-        payload: data.payload
+        payload: data.payload,
+        sessionId
       });
 
       return;
     }
 
     if (data.type === "disconnect") {
-      removeSession(ws.sessionId);
+      removeSession(sessionId);
     }
   });
 
@@ -439,7 +462,9 @@ wss.on("connection", (ws, req) => {
       }
     }
 
-    if (ws.sessionId) {
+    if (ws.role === "admin") {
+      for (const sessionId of [...ws.sessions]) removeSession(sessionId);
+    } else if (ws.sessionId) {
       removeSession(ws.sessionId);
     }
   });
