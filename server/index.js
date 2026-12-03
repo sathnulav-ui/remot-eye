@@ -264,7 +264,7 @@ wss.on("connection", (ws) => {
 
       const action = data.payload.action;
 
-      if (!["mouse_move", "mouse_click", "key_down", "key_up"].includes(action)) {
+      if (!["mouse_move", "mouse_click", "mouse_scroll", "key_down", "key_up"].includes(action)) {
         return;
       }
 
