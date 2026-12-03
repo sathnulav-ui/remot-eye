@@ -66,6 +66,26 @@ public class AdminForm : Form
                     ? Color.LightGreen
                     : Color.Orange;
             });
+
+            bool connectionLost =
+                status == "SERVER DISCONNECTED" ||
+                status == "CONNECTION CLOSED" ||
+                status == "DISCONNECTED" ||
+                status.StartsWith("CONNECTION ERROR:", StringComparison.Ordinal);
+
+            if (connectionLost)
+            {
+                controlPermissionGranted = false;
+                ReleaseAdminKeys();
+                _ = CleanupPeerAsync();
+
+                SafeUI(() =>
+                {
+                    controlButton.Enabled = false;
+                    controlButton.Text = "REQUEST MOUSE / KEYBOARD";
+                    resultLabel.Text = status;
+                });
+            }
         };
 
         connection.MessageReceived += message =>
@@ -883,12 +903,15 @@ public class AdminForm : Form
             peer = null;
         }
 
-        if (screenView.Image != null)
+        SafeUI(() =>
         {
-            Image oldImage = screenView.Image;
-            screenView.Image = null;
-            oldImage.Dispose();
-        }
+            if (screenView.Image != null)
+            {
+                Image oldImage = screenView.Image;
+                screenView.Image = null;
+                oldImage.Dispose();
+            }
+        });
 
         await Task.CompletedTask;
     }
