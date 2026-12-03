@@ -80,6 +80,20 @@ function makeOneTimePassword() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, "0");
 }
 
+function refreshClientPassword(client) {
+  if (!client || client.readyState !== WebSocket.OPEN || client.sessionId) return;
+
+  client.oneTimePassword = makeOneTimePassword();
+  client.passwordExpiresAt = Date.now() + CLIENT_PASSWORD_TTL_MS;
+
+  send(client, {
+    type: "credentials_refreshed",
+    id: client.id,
+    oneTimePassword: client.oneTimePassword,
+    passwordExpiresInSeconds: Math.floor(CLIENT_PASSWORD_TTL_MS / 1000)
+  });
+}
+
 function safeTokenCompare(received, expected) {
   if (typeof received !== "string" || typeof expected !== "string" || !expected) {
     return false;
@@ -327,6 +341,7 @@ wss.on("connection", (ws, req) => {
           type: "connection_request_expired",
           requestId
         });
+        refreshClientPassword(request.client);
       }, PENDING_REQUEST_TTL_MS);
 
       pending.set(requestId, {
@@ -360,6 +375,7 @@ wss.on("connection", (ws, req) => {
 
       if (data.type === "reject") {
         send(request.admin, { type: "rejected" });
+        refreshClientPassword(ws);
         return;
       }
 
@@ -483,6 +499,7 @@ wss.on("connection", (ws, req) => {
       if (request.admin === ws || request.client === ws) {
         clearTimeout(request.timeout);
         pending.delete(id);
+        if (request.admin === ws) refreshClientPassword(request.client);
       }
     }
 
