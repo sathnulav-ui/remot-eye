@@ -767,7 +767,7 @@ public class MainForm : Form
 
     private sealed class GradientPanel : Panel
     {
-        public Color StartColor { get; set; }
-        public Color EndColor { get; set; }
+        public Color StartColor;
+        public Color EndColor;
     }
 }
