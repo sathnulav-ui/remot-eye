@@ -13,17 +13,31 @@ public sealed class ScreenSharingService : IDisposable
     private readonly VideoFrameEncoder videoEncoder = new();
 
     private readonly object screenLock = new();
+    private readonly object lifecycleLock = new();
 
     private CancellationTokenSource? cancellation;
     private Task? captureTask;
+
     private int selectedScreenIndex;
+    private bool disposed;
 
     public event Action<uint, byte[]>? VideoFrameReady;
     public event Action<string>? ErrorOccurred;
 
-    public bool IsRunning =>
-        cancellation != null &&
-        !cancellation.IsCancellationRequested;
+    public bool IsRunning
+    {
+        get
+        {
+            lock (lifecycleLock)
+            {
+                return !disposed &&
+                       cancellation != null &&
+                       !cancellation.IsCancellationRequested &&
+                       captureTask != null &&
+                       !captureTask.IsCompleted;
+            }
+        }
+    }
 
     public ScreenSharingService()
     {
@@ -70,8 +84,7 @@ public sealed class ScreenSharingService : IDisposable
         {
             throw new ArgumentOutOfRangeException(
                 nameof(screenIndex),
-                "Invalid monitor selection."
-            );
+                "Invalid monitor selection.");
         }
 
         lock (screenLock)
@@ -82,25 +95,32 @@ public sealed class ScreenSharingService : IDisposable
 
     public bool Start()
     {
-        if (IsRunning)
+        lock (lifecycleLock)
+        {
+            if (disposed)
+                throw new ObjectDisposedException(
+                    nameof(ScreenSharingService));
+
+            if (captureTask != null && !captureTask.IsCompleted)
+                return true;
+
+            if (!ScreenSharingPermission.RequestPermission())
+                return false;
+
+            cancellation?.Dispose();
+
+            cancellation = new CancellationTokenSource();
+
+            CancellationToken token = cancellation.Token;
+
+            captureTask = Task.Run(
+                () => CaptureLoopAsync(token));
+
             return true;
-
-        if (!ScreenSharingPermission.RequestPermission())
-            return false;
-
-        cancellation = new CancellationTokenSource();
-
-        CancellationToken token = cancellation.Token;
-
-        captureTask = Task.Run(
-            () => CaptureLoopAsync(token)
-        );
-
-        return true;
+        }
     }
 
-    private async Task CaptureLoopAsync(
-        CancellationToken token)
+    private async Task CaptureLoopAsync(CancellationToken token)
     {
         try
         {
@@ -123,46 +143,65 @@ public sealed class ScreenSharingService : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Screen sharing stopped.
+            // Screen sharing was stopped.
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(ex.Message);
+            ErrorOccurred?.Invoke(
+                "Screen sharing stopped: " + ex.Message);
         }
     }
 
     public async Task StopAsync()
     {
-        if (cancellation == null)
-            return;
+        CancellationTokenSource? currentCancellation;
+        Task? currentTask;
 
-        CancellationTokenSource current = cancellation;
-        cancellation = null;
+        lock (lifecycleLock)
+        {
+            currentCancellation = cancellation;
+            currentTask = captureTask;
 
-        current.Cancel();
+            cancellation = null;
+            captureTask = null;
 
-        if (captureTask != null)
+            currentCancellation?.Cancel();
+        }
+
+        if (currentTask != null)
         {
             try
             {
-                await captureTask;
+                await currentTask;
             }
             catch (OperationCanceledException)
             {
-                // Ignore cancellation.
+                // Expected when stopping.
+            }
+            catch (Exception ex)
+            {
+                ErrorOccurred?.Invoke(ex.Message);
             }
         }
 
-        current.Dispose();
-        captureTask = null;
+        currentCancellation?.Dispose();
     }
 
     public void Dispose()
     {
-        cancellation?.Cancel();
-        cancellation?.Dispose();
-        cancellation = null;
+        lock (lifecycleLock)
+        {
+            if (disposed)
+                return;
+
+            disposed = true;
+        }
+
+        StopAsync().GetAwaiter().GetResult();
 
         videoEncoder.Dispose();
+
+        VideoFrameReady = null;
+        ErrorOccurred = null;
     }
 }
