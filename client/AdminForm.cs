@@ -39,6 +39,7 @@ public class AdminForm : Form
 
     private bool controlPermissionGranted;
     private readonly HashSet<int> pressedAdminKeys = new();
+    private readonly object pressedAdminKeysLock = new();
 
     public AdminForm()
     {
@@ -545,6 +546,13 @@ public class AdminForm : Form
                     });
                     break;
                 }
+                case "control_permission_timeout":
+                    SafeUI(() =>
+                    {
+                        controlButton.Text = "REQUEST MOUSE / KEYBOARD";
+                        resultLabel.Text = "CONTROL PERMISSION REQUEST TIMED OUT";
+                    });
+                    break;
 
                 case "answer":
                 {
@@ -789,10 +797,12 @@ public class AdminForm : Form
             return;
 
         int key = (int)e.KeyCode;
-        if (pressedAdminKeys.Add(key))
-        {
+        bool added;
+        lock (pressedAdminKeysLock)
+            added = pressedAdminKeys.Add(key);
+
+        if (added)
             SendRemoteInput(new { action = "key_down", key });
-        }
 
         e.Handled = true;
         e.SuppressKeyPress = true;
@@ -801,7 +811,11 @@ public class AdminForm : Form
     private void AdminKeyUp(object? sender, KeyEventArgs e)
     {
         int key = (int)e.KeyCode;
-        if (!pressedAdminKeys.Remove(key))
+        bool removed;
+        lock (pressedAdminKeysLock)
+            removed = pressedAdminKeys.Remove(key);
+
+        if (!removed)
             return;
 
         if (controlPermissionGranted && connection.IsConnected)
@@ -813,16 +827,21 @@ public class AdminForm : Form
 
     private void ReleaseAdminKeys()
     {
-        if (pressedAdminKeys.Count == 0)
-            return;
+        int[] keys;
+        lock (pressedAdminKeysLock)
+        {
+            if (pressedAdminKeys.Count == 0)
+                return;
+
+            keys = pressedAdminKeys.ToArray();
+            pressedAdminKeys.Clear();
+        }
 
         if (controlPermissionGranted && connection.IsConnected)
         {
-            foreach (int key in pressedAdminKeys)
+            foreach (int key in keys)
                 SendRemoteInput(new { action = "key_up", key });
         }
-
-        pressedAdminKeys.Clear();
     }
 
     private void SendRemoteInput(object payload)
