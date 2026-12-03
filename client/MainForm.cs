@@ -378,7 +378,7 @@ public class MainForm : Form
 
         serverUrl = new TextBox
         {
-            Text = "wss://YOUR-SERVER-URL",
+            Text = "wss://remot-eye.fly.dev",
             Font = new Font("Segoe UI", 9),
             Location = new Point(10, 30),
             Size = new Size(340, 27),
