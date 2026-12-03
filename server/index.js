@@ -427,5 +427,7 @@ wss.on("connection", (ws, req) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("REMOTE EYE Server running on port " + PORT);
+  const address = server.address();
+  const actualPort = address && typeof address === "object" ? address.port : PORT;
+  console.log("REMOTE EYE Server running on port " + actualPort);
 });
