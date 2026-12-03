@@ -313,8 +313,7 @@ wss.on("connection", (ws, req) => {
       send(client, {
         type: "connection_request",
         requestId,
-        adminId: ws.id,
-        sessionId
+        adminId: ws.id
       });
 
       send(ws, {
