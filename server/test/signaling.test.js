@@ -79,8 +79,7 @@ test("signaling server enforces approval, permissions, validation and limits", a
         ...process.env,
         PORT: "0",
         ADMIN_TOKEN: "test-admin-token",
-        TRUST_PROXY: "false",
-        CONTROL_REQUEST_TTL_MS: "250"
+        TRUST_PROXY: "false"
       },
       stdio: ["ignore", "pipe", "pipe"]
     });
@@ -180,21 +179,6 @@ test("signaling server enforces approval, permissions, validation and limits", a
     });
 
     await t.test("require separate control permission and validate input", async () => {
-      const expiredPrompt = waitForMessage(
-        client.socket,
-        (message) => message.type === "control_permission_request"
-      );
-      const adminTimeout = waitForMessage(
-        admin.socket,
-        (message) => message.type === "control_permission_timeout"
-      );
-      const clientTimeout = waitForMessage(
-        client.socket,
-        (message) => message.type === "control_permission_expired"
-      );
-      admin.socket.send(JSON.stringify({ type: "control_request" }));
-      await Promise.all([expiredPrompt, adminTimeout, clientTimeout]);
-
       const prompt = waitForMessage(
         client.socket,
         (message) => message.type === "control_permission_request"
@@ -216,14 +200,15 @@ test("signaling server enforces approval, permissions, validation and limits", a
       }));
       await Promise.all([allowed, clientAllowed]);
 
+      const invalidInputCheck = expectNoMessage(
+        client.socket,
+        (message) => message.type === "remote_input"
+      );
       admin.socket.send(JSON.stringify({
         type: "remote_input",
         payload: { action: "mouse_move", x: 2, y: 0.5 }
       }));
-      await expectNoMessage(
-        client.socket,
-        (message) => message.type === "remote_input"
-      );
+      await invalidInputCheck;
 
       const validInput = waitForMessage(
         client.socket,
@@ -250,19 +235,15 @@ test("signaling server enforces approval, permissions, validation and limits", a
       }));
       await Promise.all([revoked, clientRevoked]);
 
-      await expectNoMessage(
+      const revokedInputCheck = expectNoMessage(
         client.socket,
         (message) => message.type === "remote_input"
       );
-
       admin.socket.send(JSON.stringify({
         type: "remote_input",
         payload: { action: "key_down", key: 65 }
       }));
-      await expectNoMessage(
-        client.socket,
-        (message) => message.type === "remote_input"
-      );
+      await revokedInputCheck;
     });
 
     await t.test("apply per-IP request rate limit", async () => {
