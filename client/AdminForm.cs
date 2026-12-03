@@ -737,6 +737,11 @@ public class AdminForm : Form
         if (!controlPermissionGranted)
             return;
 
+        Rectangle display = GetDisplayedImageRectangle();
+        if (display.Width <= 0 || display.Height <= 0 ||
+            !display.Contains(e.Location))
+            return;
+
         string button = e.Button switch
         {
             MouseButtons.Left => "left",
