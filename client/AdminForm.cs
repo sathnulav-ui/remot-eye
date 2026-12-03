@@ -661,6 +661,12 @@ public class AdminForm : Form
         {
             SafeUI(() =>
             {
+                if (IsDisposed || screenView.IsDisposed)
+                {
+                    bitmap.Dispose();
+                    return;
+                }
+
                 Image? oldImage = screenView.Image;
                 screenView.Image = bitmap;
                 oldImage?.Dispose();
@@ -913,13 +919,28 @@ public class AdminForm : Form
 
     private void SafeUI(Action action)
     {
-        if (IsDisposed || !IsHandleCreated)
+        if (IsDisposed || Disposing || !IsHandleCreated)
             return;
 
         if (InvokeRequired)
-            BeginInvoke(action);
-        else
+        {
+            try
+            {
+                BeginInvoke(action);
+            }
+            catch (InvalidOperationException)
+            {
+                // The form may close between the handle check and BeginInvoke.
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ignore callbacks arriving after the form has been disposed.
+            }
+        }
+        else if (!IsDisposed && !Disposing)
+        {
             action();
+        }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
