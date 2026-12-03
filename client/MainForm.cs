@@ -581,6 +581,9 @@ public class MainForm : Form
                 RemoteInputController.MouseClick(
                     payload.GetProperty("button").GetString() ?? "");
                 break;
+            case "mouse_scroll":
+                RemoteInputController.MouseScroll(payload.GetProperty("delta").GetInt32());
+                break;
             case "key_down":
                 RemoteInputController.KeyDown(payload.GetProperty("key").GetInt32());
                 break;
