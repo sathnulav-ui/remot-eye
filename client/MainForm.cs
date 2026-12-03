@@ -488,7 +488,38 @@ public class MainForm : Form
                     break;
                 }
 
-                case "control_permission":
+                case "control_permission_result":
+                {
+                    bool allowed =
+                        root.TryGetProperty("allowed", out JsonElement value) &&
+                        value.GetBoolean();
+
+                    controlPermissionGranted = allowed;
+                    if (!allowed)
+                        RemoteInputController.ReleaseAllKeys();
+
+                    SafeUI(() =>
+                    {
+                        revokeButton.Enabled = allowed;
+                        requestLabel.Text = allowed
+                            ? "REMOTE CONTROL ALLOWED"
+                            : "REMOTE CONTROL DENIED";
+                    });
+                    break;
+                }
+
+                case "control_permission_expired":
+                    controlPermissionGranted = false;
+                    RemoteInputController.ReleaseAllKeys();
+                    SafeUI(() =>
+                    {
+                        revokeButton.Enabled = false;
+                        requestLabel.Text = "CONTROL PERMISSION REQUEST EXPIRED";
+                    });
+                    break;
+
+                case "connection_request_expired":
+                    SafeUI(() => requestLabel.Text = "CONNECTION REQUEST EXPIRED");
                     break;
 
                 case "remote_input":
@@ -610,21 +641,31 @@ public class MainForm : Form
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning);
 
-        controlPermissionGranted = result == DialogResult.Yes;
+        bool allowed = result == DialogResult.Yes;
+        controlPermissionGranted = false;
 
         await connection.SendAsync(new
         {
             type = "control_permission",
-            allowed = controlPermissionGranted
+            allowed
         });
 
-        SafeUI(() =>
+        if (!allowed)
         {
-            revokeButton.Enabled = controlPermissionGranted;
-            requestLabel.Text = controlPermissionGranted
-                ? "REMOTE CONTROL ALLOWED"
-                : "REMOTE CONTROL DENIED";
-        });
+            SafeUI(() =>
+            {
+                revokeButton.Enabled = false;
+                requestLabel.Text = "REMOTE CONTROL DENIED";
+            });
+        }
+        else
+        {
+            SafeUI(() =>
+            {
+                revokeButton.Enabled = false;
+                requestLabel.Text = "WAITING FOR SERVER CONFIRMATION";
+            });
+        }
     }
 
     private async Task RevokeControlAsync()
