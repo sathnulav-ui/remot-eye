@@ -666,7 +666,19 @@ public class AdminForm : Form
                 {
                     AdminRemoteSession? session = FindSession(root);
                     if (session == null) return;
-                    SafeUI(() => { session.Status.Text = session.ClientId + "  •  PERMISSION TIMEOUT"; resultLabel.Text = "CONTROL PERMISSION REQUEST TIMED OUT"; });
+
+                    // A timed-out request must never leave this session in a
+                    // remotely controllable state, even if an older response
+                    // or reconnect race changed the local flag.
+                    ReleaseSessionKeys(session);
+                    session.ControlPermissionGranted = false;
+
+                    SafeUI(() =>
+                    {
+                        session.Status.Text = session.ClientId + "  •  PERMISSION TIMEOUT";
+                        resultLabel.Text = "CONTROL PERMISSION REQUEST TIMED OUT";
+                        UpdateSelectedControls();
+                    });
                     break;
                 }
                 case "answer":
