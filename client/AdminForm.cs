@@ -41,7 +41,6 @@ public class AdminForm : Form
     private Button disconnectButton = new();
 
     private readonly object pressedAdminKeysLock = new();
-    private readonly object pressedAdminKeysLock = new();
 
     public AdminForm()
     {
@@ -79,7 +78,6 @@ public class AdminForm : Form
             {
                 _ = CleanupAllSessionsAsync();
                 SafeUI(() => { controlButton.Enabled = false; controlButton.Text = "REQUEST MOUSE / KEYBOARD"; resultLabel.Text = status; });
-            }
             }
         };
 
@@ -310,7 +308,7 @@ public class AdminForm : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             Padding = new Padding(5)
         };
-        Controls.Add(sessionPanel);        Controls.Add(screenView);
+        Controls.Add(sessionPanel);
 
         disconnectButton = MakeButton("Disconnect", 285, 675, Color.FromArgb(210, 55, 70));
         disconnectButton.Size = new Size(145, 40);
