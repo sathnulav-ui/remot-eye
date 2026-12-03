@@ -89,24 +89,32 @@ public sealed class ClientConnection : IDisposable
 
     public async Task SendAsync(object message)
     {
-        if (!IsConnected || socket == null)
+        if (disposed)
             return;
 
         string json = JsonSerializer.Serialize(message);
         byte[] bytes = Encoding.UTF8.GetBytes(json);
 
+        if (bytes.Length > MaxMessageBytes)
+            throw new InvalidDataException("The outgoing signaling message exceeded the 1 MB safety limit.");
+
         await sendLock.WaitAsync();
 
         try
         {
-            if (IsConnected && socket != null)
-            {
-                await socket.SendAsync(
-                    new ArraySegment<byte>(bytes),
-                    WebSocketMessageType.Text,
-                    true,
-                    cancellation?.Token ?? CancellationToken.None);
-            }
+            // Capture one socket/session while holding the send lock. This prevents
+            // a reconnect from switching the socket or cancellation token mid-send.
+            ClientWebSocket? activeSocket = socket;
+            CancellationToken token = cancellation?.Token ?? CancellationToken.None;
+
+            if (disposed || activeSocket?.State != WebSocketState.Open)
+                return;
+
+            await activeSocket.SendAsync(
+                new ArraySegment<byte>(bytes),
+                WebSocketMessageType.Text,
+                true,
+                token);
         }
         finally
         {
