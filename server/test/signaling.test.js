@@ -157,6 +157,21 @@ test("signaling server enforces approval, permissions, validation and limits", a
       const [request] = await Promise.all([clientRequest, adminSent]);
       assert.ok(request.requestId);
 
+      const reusedPasswordError = waitForMessage(
+        admin.socket,
+        (message) => message.type === "error"
+      );
+      admin.socket.send(JSON.stringify({
+        type: "request",
+        targetId: client.result.id,
+        password: client.result.oneTimePassword
+      }));
+      const reusedPasswordResult = await reusedPasswordError;
+      assert.match(
+        reusedPasswordResult.message,
+        /expired or already used/i
+      );
+
       const clientAccepted = waitForMessage(
         client.socket,
         (message) => message.type === "accepted"
