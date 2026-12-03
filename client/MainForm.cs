@@ -224,6 +224,7 @@ public class MainForm : Form
                 return;
 
             selectedMonitorIndex = monitorSelector.SelectedIndex;
+            RemoteInputController.SetTargetScreen(selectedMonitorIndex);
 
             try
             {
@@ -963,6 +964,7 @@ public class MainForm : Form
             selectedMonitorIndex = 0;
 
         sharingService.SelectScreen(selectedMonitorIndex);
+        RemoteInputController.SetTargetScreen(selectedMonitorIndex);
 
         screenSession = new ScreenVideoSession(
             peer,
