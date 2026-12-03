@@ -15,6 +15,7 @@ public static class RemoteInputController
     private const uint MOUSEEVENTF_MIDDLEUP = 0x0040;
 
     private const uint KEYEVENTF_KEYUP = 0x0002;
+    private const uint MOUSEEVENTF_WHEEL = 0x0800;
 
     [DllImport("user32.dll")]
     private static extern bool SetCursorPos(int x, int y);
@@ -84,6 +85,21 @@ public static class RemoteInputController
 
         mouse_event(down, 0, 0, 0, UIntPtr.Zero);
         mouse_event(up, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    public static void MouseScroll(int delta)
+    {
+        int safeDelta = Math.Clamp(delta, -1200, 1200);
+        if (safeDelta == 0)
+            return;
+
+        mouse_event(
+            MOUSEEVENTF_WHEEL,
+            0,
+            0,
+            unchecked((uint)safeDelta),
+            UIntPtr.Zero
+        );
     }
 
     public static void KeyDown(int virtualKey)
