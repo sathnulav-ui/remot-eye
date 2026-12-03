@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -18,8 +19,10 @@ public static class RemoteInputController
 
     private static readonly object keyLock = new();
     private static readonly HashSet<int> pressedKeys = new();
+    private static readonly object screenLock = new();
+    private static int targetScreenIndex;
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetCursorPos(int x, int y);
 
     [DllImport("user32.dll")]
@@ -27,6 +30,16 @@ public static class RemoteInputController
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
+
+    public static void SetTargetScreen(int screenIndex)
+    {
+        Screen[] screens = Screen.AllScreens;
+        if (screenIndex < 0 || screenIndex >= screens.Length)
+            throw new ArgumentOutOfRangeException(nameof(screenIndex));
+
+        lock (screenLock)
+            targetScreenIndex = screenIndex;
+    }
 
     public static void MoveMouse(double normalizedX, double normalizedY)
     {
@@ -37,9 +50,20 @@ public static class RemoteInputController
         normalizedX = Math.Clamp(normalizedX, 0, 1);
         normalizedY = Math.Clamp(normalizedY, 0, 1);
 
-        Screen screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
-        int x = screen.Bounds.Left + (int)(normalizedX * (screen.Bounds.Width - 1));
-        int y = screen.Bounds.Top + (int)(normalizedY * (screen.Bounds.Height - 1));
+        Screen[] screens = Screen.AllScreens;
+        if (screens.Length == 0)
+            return;
+
+        int index;
+        lock (screenLock)
+            index = targetScreenIndex;
+
+        if (index < 0 || index >= screens.Length)
+            index = 0;
+
+        Rectangle bounds = screens[index].Bounds;
+        int x = bounds.Left + (int)(normalizedX * (bounds.Width - 1));
+        int y = bounds.Top + (int)(normalizedY * (bounds.Height - 1));
         SetCursorPos(x, y);
     }
 
@@ -47,7 +71,6 @@ public static class RemoteInputController
     {
         uint down;
         uint up;
-
         switch (button.ToLowerInvariant())
         {
             case "left": down = MOUSEEVENTF_LEFTDOWN; up = MOUSEEVENTF_LEFTUP; break;
@@ -55,7 +78,6 @@ public static class RemoteInputController
             case "middle": down = MOUSEEVENTF_MIDDLEDOWN; up = MOUSEEVENTF_MIDDLEUP; break;
             default: return;
         }
-
         mouse_event(down, 0, 0, 0, UIntPtr.Zero);
         mouse_event(up, 0, 0, 0, UIntPtr.Zero);
     }
@@ -63,29 +85,27 @@ public static class RemoteInputController
     public static void MouseScroll(int delta)
     {
         int safeDelta = Math.Clamp(delta, -1200, 1200);
-        if (safeDelta == 0) return;
-        mouse_event(MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)safeDelta), UIntPtr.Zero);
+        if (safeDelta != 0)
+            mouse_event(MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)safeDelta), UIntPtr.Zero);
     }
 
     public static void KeyDown(int virtualKey)
     {
         if (virtualKey < 1 || virtualKey > 255) return;
-
         lock (keyLock)
         {
-            if (!pressedKeys.Add(virtualKey)) return;
-            keybd_event((byte)virtualKey, 0, 0, UIntPtr.Zero);
+            if (pressedKeys.Add(virtualKey))
+                keybd_event((byte)virtualKey, 0, 0, UIntPtr.Zero);
         }
     }
 
     public static void KeyUp(int virtualKey)
     {
         if (virtualKey < 1 || virtualKey > 255) return;
-
         lock (keyLock)
         {
-            if (!pressedKeys.Remove(virtualKey)) return;
-            keybd_event((byte)virtualKey, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            if (pressedKeys.Remove(virtualKey))
+                keybd_event((byte)virtualKey, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
         }
     }
 
@@ -95,7 +115,6 @@ public static class RemoteInputController
         {
             foreach (int key in pressedKeys)
                 keybd_event((byte)key, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
-
             pressedKeys.Clear();
         }
     }
