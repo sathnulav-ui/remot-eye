@@ -79,7 +79,8 @@ test("signaling server enforces approval, permissions, validation and limits", a
         ...process.env,
         PORT: "0",
         ADMIN_TOKEN: "test-admin-token",
-        TRUST_PROXY: "false"
+        TRUST_PROXY: "false",
+        CONTROL_REQUEST_TTL_MS: "250"
       },
       stdio: ["ignore", "pipe", "pipe"]
     });
@@ -179,6 +180,21 @@ test("signaling server enforces approval, permissions, validation and limits", a
     });
 
     await t.test("require separate control permission and validate input", async () => {
+      const expiredPrompt = waitForMessage(
+        client.socket,
+        (message) => message.type === "control_permission_request"
+      );
+      const adminTimeout = waitForMessage(
+        admin.socket,
+        (message) => message.type === "control_permission_timeout"
+      );
+      const clientTimeout = waitForMessage(
+        client.socket,
+        (message) => message.type === "control_permission_expired"
+      );
+      admin.socket.send(JSON.stringify({ type: "control_request" }));
+      await Promise.all([expiredPrompt, adminTimeout, clientTimeout]);
+
       const prompt = waitForMessage(
         client.socket,
         (message) => message.type === "control_permission_request"
@@ -190,11 +206,15 @@ test("signaling server enforces approval, permissions, validation and limits", a
         admin.socket,
         (message) => message.type === "control_permission" && message.allowed === true
       );
+      const clientAllowed = waitForMessage(
+        client.socket,
+        (message) => message.type === "control_permission_result" && message.allowed === true
+      );
       client.socket.send(JSON.stringify({
         type: "control_permission",
         allowed: true
       }));
-      await allowed;
+      await Promise.all([allowed, clientAllowed]);
 
       admin.socket.send(JSON.stringify({
         type: "remote_input",
@@ -220,11 +240,15 @@ test("signaling server enforces approval, permissions, validation and limits", a
         admin.socket,
         (message) => message.type === "control_permission" && message.allowed === false
       );
+      const clientRevoked = waitForMessage(
+        client.socket,
+        (message) => message.type === "control_permission_result" && message.allowed === false
+      );
       client.socket.send(JSON.stringify({
         type: "control_permission",
         allowed: false
       }));
-      await revoked;
+      await Promise.all([revoked, clientRevoked]);
 
       await expectNoMessage(
         client.socket,
