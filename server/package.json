@@ -1,11 +1,11 @@
-
 {
   "name": "remot-eye-server",
   "version": "1.0.0",
   "description": "REMOTE EYE connection signaling server",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20"
