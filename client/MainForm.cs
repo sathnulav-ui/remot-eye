@@ -431,6 +431,73 @@ public class MainForm : Form
             Location = new Point(22, 885)
         };
         Controls.Add(footer);
+
+        ApplyClientDashboardStyle();
+    }
+
+    private void ApplyClientDashboardStyle()
+    {
+        BackColor = Color.FromArgb(244, 247, 252);
+        ForeColor = Color.FromArgb(31, 41, 55);
+
+        foreach (Control control in Controls)
+            StyleClientControl(control);
+    }
+
+    private void StyleClientControl(Control control)
+    {
+        if (control is Panel panel)
+        {
+            panel.BorderStyle = BorderStyle.None;
+            ApplyRoundedCorners(panel, panel is GradientPanel ? 18 : 14);
+        }
+        else if (control is Button button)
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 0;
+            button.Cursor = Cursors.Hand;
+            ApplyRoundedCorners(button, 9);
+        }
+        else if (control is TextBox textBox)
+        {
+            textBox.BorderStyle = BorderStyle.FixedSingle;
+            textBox.BackColor = Color.FromArgb(248, 250, 253);
+            textBox.ForeColor = Color.FromArgb(31, 41, 55);
+        }
+        else if (control is ComboBox comboBox)
+        {
+            comboBox.FlatStyle = FlatStyle.Flat;
+            comboBox.BackColor = Color.White;
+        }
+
+        foreach (Control child in control.Controls)
+            StyleClientControl(child);
+    }
+
+    private static void ApplyRoundedCorners(Control control, int radius)
+    {
+        void UpdateRegion()
+        {
+            if (control.Width <= 0 || control.Height <= 0 || control.IsDisposed)
+                return;
+
+            int diameter = Math.Min(radius * 2, Math.Min(control.Width, control.Height));
+            Rectangle bounds = new(0, 0, control.Width, control.Height);
+
+            using GraphicsPath path = new();
+            path.AddArc(bounds.X, bounds.Y, diameter, diameter, 180, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Y, diameter, diameter, 270, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+
+            Region? oldRegion = control.Region;
+            control.Region = new Region(path);
+            oldRegion?.Dispose();
+        }
+
+        UpdateRegion();
+        control.Resize += (_, _) => UpdateRegion();
     }
 
     private void RefreshMonitorOptions()
