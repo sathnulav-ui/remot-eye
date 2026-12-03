@@ -932,10 +932,6 @@ public class AdminForm : Form
             {
                 // The form may close between the handle check and BeginInvoke.
             }
-            catch (ObjectDisposedException)
-            {
-                // Ignore callbacks arriving after the form has been disposed.
-            }
         }
         else if (!IsDisposed && !Disposing)
         {
