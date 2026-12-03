@@ -7,6 +7,11 @@ namespace RemoteEye.Client;
 
 public sealed class ScreenCaptureService
 {
+    public Screen[] GetAvailableScreens()
+    {
+        return Screen.AllScreens;
+    }
+
     public Bitmap CapturePrimaryScreen()
     {
         Screen screen = Screen.PrimaryScreen
@@ -14,6 +19,26 @@ public sealed class ScreenCaptureService
                 "Primary screen not found."
             );
 
+        return CaptureScreen(screen);
+    }
+
+    public Bitmap CaptureScreen(int screenIndex)
+    {
+        Screen[] screens = Screen.AllScreens;
+
+        if (screenIndex < 0 || screenIndex >= screens.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(screenIndex),
+                "Invalid monitor selection."
+            );
+        }
+
+        return CaptureScreen(screens[screenIndex]);
+    }
+
+    private Bitmap CaptureScreen(Screen screen)
+    {
         Rectangle bounds = screen.Bounds;
 
         Bitmap screenshot = new Bitmap(
@@ -21,8 +46,11 @@ public sealed class ScreenCaptureService
             bounds.Height
         );
 
-        using (Graphics graphics = Graphics.FromImage(screenshot))
+        try
         {
+            using Graphics graphics =
+                Graphics.FromImage(screenshot);
+
             graphics.CopyFromScreen(
                 bounds.Left,
                 bounds.Top,
@@ -30,9 +58,13 @@ public sealed class ScreenCaptureService
                 0,
                 bounds.Size
             );
-        }
 
-        return screenshot;
+            return screenshot;
+        }
+        catch
+        {
+            screenshot.Dispose();
+            throw;
+        }
     }
 }
-
