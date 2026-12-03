@@ -690,6 +690,31 @@ public class MainForm : Form
                     break;
                 }
 
+                case "credentials_refreshed":
+                {
+                    string id = root.TryGetProperty("id", out JsonElement refreshedId)
+                        ? refreshedId.GetString() ?? ""
+                        : "";
+                    string otp = root.TryGetProperty("oneTimePassword", out JsonElement refreshedPassword)
+                        ? refreshedPassword.GetString() ?? "Unavailable"
+                        : "Unavailable";
+                    int lifetime = root.TryGetProperty("passwordExpiresInSeconds", out JsonElement refreshedLifetime) &&
+                        refreshedLifetime.TryGetInt32(out int refreshedSeconds)
+                            ? Math.Clamp(refreshedSeconds, 1, 3600)
+                            : 300;
+
+                    SafeUI(() =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(id))
+                            idLabel.Text = id;
+                        passwordLabel.Text = otp;
+                        passwordExpiresAt = DateTime.UtcNow.AddSeconds(lifetime);
+                        passwordExpiryTimer.Start();
+                        requestLabel.Text = "NEW ONE-TIME PASSWORD READY";
+                    });
+                    break;
+                }
+
                 case "connection_request":
                 {
                     string requestId =
