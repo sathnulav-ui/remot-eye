@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 
 namespace RemoteEye.Client;
 
@@ -11,8 +12,11 @@ public sealed class ScreenSharingService : IDisposable
     private readonly ScreenCaptureService captureService = new();
     private readonly VideoFrameEncoder videoEncoder = new();
 
+    private readonly object screenLock = new();
+
     private CancellationTokenSource? cancellation;
     private Task? captureTask;
+    private int selectedScreenIndex;
 
     public event Action<uint, byte[]>? VideoFrameReady;
     public event Action<string>? ErrorOccurred;
@@ -23,11 +27,57 @@ public sealed class ScreenSharingService : IDisposable
 
     public ScreenSharingService()
     {
-        videoEncoder.FrameEncoded +=
-            (duration, frame) =>
+        Screen[] screens = captureService.GetAvailableScreens();
+
+        selectedScreenIndex = 0;
+
+        for (int i = 0; i < screens.Length; i++)
+        {
+            if (screens[i].Primary)
             {
-                VideoFrameReady?.Invoke(duration, frame);
-            };
+                selectedScreenIndex = i;
+                break;
+            }
+        }
+
+        videoEncoder.FrameEncoded += (duration, frame) =>
+        {
+            VideoFrameReady?.Invoke(duration, frame);
+        };
+    }
+
+    public Screen[] GetAvailableScreens()
+    {
+        return captureService.GetAvailableScreens();
+    }
+
+    public int SelectedScreenIndex
+    {
+        get
+        {
+            lock (screenLock)
+            {
+                return selectedScreenIndex;
+            }
+        }
+    }
+
+    public void SelectScreen(int screenIndex)
+    {
+        Screen[] screens = captureService.GetAvailableScreens();
+
+        if (screenIndex < 0 || screenIndex >= screens.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(screenIndex),
+                "Invalid monitor selection."
+            );
+        }
+
+        lock (screenLock)
+        {
+            selectedScreenIndex = screenIndex;
+        }
     }
 
     public bool Start()
@@ -40,8 +90,10 @@ public sealed class ScreenSharingService : IDisposable
 
         cancellation = new CancellationTokenSource();
 
+        CancellationToken token = cancellation.Token;
+
         captureTask = Task.Run(
-            () => CaptureLoopAsync(cancellation.Token)
+            () => CaptureLoopAsync(token)
         );
 
         return true;
@@ -54,8 +106,15 @@ public sealed class ScreenSharingService : IDisposable
         {
             while (!token.IsCancellationRequested)
             {
+                int screenIndex;
+
+                lock (screenLock)
+                {
+                    screenIndex = selectedScreenIndex;
+                }
+
                 using Bitmap screenshot =
-                    captureService.CapturePrimaryScreen();
+                    captureService.CaptureScreen(screenIndex);
 
                 videoEncoder.Encode(screenshot);
 
