@@ -1,5 +1,5 @@
-
 using System;
+using System.IO;
 using System.Windows.Forms;
 
 namespace RemoteEye.Client;
@@ -11,6 +11,23 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
+        string executableName = Path.GetFileNameWithoutExtension(
+            Environment.ProcessPath ?? ""
+        );
+
+        if (string.Equals(executableName, "RemoteEYE Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            Application.Run(new AdminForm());
+            return;
+        }
+
+        if (string.Equals(executableName, "RemoteEYE Client", StringComparison.OrdinalIgnoreCase))
+        {
+            Application.Run(new MainForm());
+            return;
+        }
+
+        // Backward-compatible menu for the original combined executable.
         DialogResult choice = MessageBox.Show(
             "Welcome to REMOTE EYE!\n\n" +
             "YES = ADMIN\n\n" +
@@ -22,12 +39,8 @@ internal static class Program
         );
 
         if (choice == DialogResult.Yes)
-        {
             Application.Run(new AdminForm());
-        }
         else if (choice == DialogResult.No)
-        {
             Application.Run(new MainForm());
-        }
     }
 }
