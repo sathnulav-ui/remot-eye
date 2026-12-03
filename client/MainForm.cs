@@ -16,6 +16,7 @@ public class MainForm : Form
 
     private TextBox serverUrl = new();
     private Label idLabel = new();
+    private Label passwordLabel = new();
     private Label statusLabel = new();
     private Label requestLabel = new();
     private Button connectButton = new();
@@ -133,10 +134,28 @@ public class MainForm : Form
         };
         panel.Controls.Add(idLabel);
 
+        panel.Controls.Add(new Label
+        {
+            Text = "ONE-TIME PASSWORD (valid for 5 minutes)",
+            Location = new Point(25, 100),
+            AutoSize = true,
+            ForeColor = Color.LightGray
+        });
+
+        passwordLabel = new Label
+        {
+            Text = "Waiting for server...",
+            Location = new Point(300, 88),
+            Size = new Size(300, 38),
+            Font = new Font("Segoe UI", 19, FontStyle.Bold),
+            ForeColor = Color.Gold
+        };
+        panel.Controls.Add(passwordLabel);
+
         statusLabel = new Label
         {
             Text = "SERVER: OFFLINE",
-            Location = new Point(25, 115),
+            Location = new Point(25, 145),
             AutoSize = true,
             ForeColor = Color.Orange
         };
@@ -145,7 +164,7 @@ public class MainForm : Form
         requestLabel = new Label
         {
             Text = "Waiting for connection requests...",
-            Location = new Point(25, 160),
+            Location = new Point(25, 175),
             AutoSize = true,
             ForeColor = Color.LightGreen
         };
@@ -154,7 +173,7 @@ public class MainForm : Form
         revokeButton = new Button
         {
             Text = "REVOKE CONTROL",
-            Location = new Point(25, 195),
+            Location = new Point(25, 205),
             Size = new Size(190, 38),
             BackColor = Color.FromArgb(190, 45, 65),
             ForeColor = Color.White,
@@ -219,10 +238,14 @@ public class MainForm : Form
                 case "registered":
                 {
                     string id = root.GetProperty("id").GetString() ?? "";
+                    string otp = root.TryGetProperty("oneTimePassword", out JsonElement passwordElement)
+                        ? passwordElement.GetString() ?? "Unavailable"
+                        : "Not provided";
 
                     SafeUI(() =>
                     {
                         idLabel.Text = id;
+                        passwordLabel.Text = otp;
                         requestLabel.Text = "Computer registered successfully";
                     });
                     break;
