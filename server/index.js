@@ -370,7 +370,7 @@ wss.on("connection", (ws, req) => {
     if (data.type === "control_permission") {
       if (ws !== session.client || typeof data.allowed !== "boolean") return;
 
-      if (!session.controlRequestPending) {
+      if (data.allowed === true && !session.controlRequestPending) {
         send(session.client, { type: "control_permission_expired" });
         return;
       }
