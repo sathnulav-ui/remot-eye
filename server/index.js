@@ -11,6 +11,26 @@ const wss = new WebSocketServer({
   maxPayload: 64 * 1024
 });
 
+// Detect half-open network connections so offline computers do not remain
+// visible in the online client registry indefinitely.
+const HEARTBEAT_INTERVAL_MS = 30 * 1000;
+const heartbeatInterval = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) {
+      ws.terminate();
+      continue;
+    }
+
+    ws.isAlive = false;
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.ping();
+    }
+  }
+}, HEARTBEAT_INTERVAL_MS);
+heartbeatInterval.unref();
+
+wss.on("close", () => clearInterval(heartbeatInterval));
+
 const clients = new Map();
 const pending = new Map();
 const sessions = new Map();
@@ -169,6 +189,11 @@ wss.on("connection", (ws, req) => {
   ws.sessionId = null;
   ws.sessions = new Set();
   ws.clientIp = getClientIp(req);
+  ws.isAlive = true;
+
+  ws.on("pong", () => {
+    ws.isAlive = true;
+  });
 
   send(ws, {
     type: "connected",
