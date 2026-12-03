@@ -55,6 +55,12 @@ public class MainForm : Form
                 statusLabel.ForeColor = status == "SERVER CONNECTED"
                     ? Color.FromArgb(27, 157, 132)
                     : Color.FromArgb(205, 139, 35);
+
+                if (status == "DISCONNECTED" ||
+                    status.StartsWith("CONNECTION ERROR:", StringComparison.Ordinal))
+                {
+                    _ = HandleUnexpectedDisconnectAsync(status);
+                }
             });
         };
 
@@ -1018,6 +1024,35 @@ public class MainForm : Form
         peer = null;
 
         permissionGranted = false;
+    }
+
+    private async Task HandleUnexpectedDisconnectAsync(string status)
+    {
+        controlPermissionGranted = false;
+        permissionGranted = false;
+
+        RemoteInputController.ReleaseAllKeys();
+
+        try
+        {
+            await CleanupVideoSessionAsync();
+        }
+        catch
+        {
+            // The connection is already lost; continue resetting the UI.
+        }
+
+        SafeUI(() =>
+        {
+            idLabel.Text = "Not connected";
+            passwordLabel.Text = "Waiting for server...";
+            revokeButton.Enabled = false;
+            requestLabel.Text = status.StartsWith(
+                "CONNECTION ERROR:",
+                StringComparison.Ordinal)
+                    ? "SERVER CONNECTION FAILED"
+                    : "SERVER DISCONNECTED";
+        });
     }
 
     private async Task DisconnectFromServerAsync()
