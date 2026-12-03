@@ -623,8 +623,8 @@ public class AdminForm : Form
                     AdminRemoteSession? session = FindSession(root);
                     if (session == null) return;
                     bool allowed = root.TryGetProperty("allowed", out JsonElement value) && value.GetBoolean();
-                    session.ControlPermissionGranted = allowed;
                     if (!allowed) ReleaseSessionKeys(session);
+                    session.ControlPermissionGranted = allowed;
                     SafeUI(() => { session.Status.Text = session.ClientId + (allowed ? "  •  CONTROL ENABLED" : "  •  VIEW ONLY"); resultLabel.Text = allowed ? "CLIENT ALLOWED REMOTE CONTROL" : "CLIENT DENIED OR REVOKED CONTROL"; UpdateSelectedControls(); });
                     break;
                 }
