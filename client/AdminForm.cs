@@ -15,6 +15,7 @@ public class AdminForm : Form
 
     private TextBox serverUrl = new();
     private TextBox targetId = new();
+    private TextBox targetPassword = new();
 
     private Label adminIdLabel = new();
     private Label statusLabel = new();
@@ -183,11 +184,23 @@ public class AdminForm : Form
         {
             PlaceholderText = "Enter partner computer ID",
             Location = new Point(22, 22),
-            Size = new Size(390, 48),
+            Size = new Size(185, 48),
             Font = new Font("Segoe UI", 16),
             BorderStyle = BorderStyle.FixedSingle
         };
+        targetId.PlaceholderText = "Computer ID";
         connectCard.Controls.Add(targetId);
+
+        targetPassword = new TextBox
+        {
+            PlaceholderText = "6-digit password",
+            Location = new Point(220, 22),
+            Size = new Size(190, 48),
+            Font = new Font("Segoe UI", 16),
+            BorderStyle = BorderStyle.FixedSingle,
+            MaxLength = 6
+        };
+        connectCard.Controls.Add(targetPassword);
 
         connectButton = MakeButton("Connect", 22, 88, Color.FromArgb(0, 112, 230));
         connectButton.Size = new Size(390, 42);
@@ -335,16 +348,25 @@ public class AdminForm : Form
 
         string id = targetId.Text.Trim().ToUpperInvariant();
 
+        string password = targetPassword.Text.Trim();
+
         if (string.IsNullOrWhiteSpace(id))
         {
             MessageBox.Show("Enter Client Computer ID.");
             return;
         }
 
+        if (password.Length != 6 || !int.TryParse(password, out _))
+        {
+            MessageBox.Show("Enter the 6-digit one-time password shown on the Client computer.");
+            return;
+        }
+
         await connection.SendAsync(new
         {
             type = "request",
-            targetId = id
+            targetId = id,
+            password
         });
 
         resultLabel.Text = "REQUEST SENDING...";
