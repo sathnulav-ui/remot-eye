@@ -22,7 +22,8 @@ public sealed class ClientConnection : IDisposable
 
     public async Task ConnectAsync(
         string serverUrl,
-        string role = "client")
+        string role = "client",
+        string? adminToken = null)
     {
         if (IsConnected)
             return;
@@ -44,11 +45,23 @@ public sealed class ClientConnection : IDisposable
 
             StatusChanged?.Invoke("SERVER CONNECTED");
 
-            await SendAsync(new
+            if (role == "admin")
             {
-                type = "register",
-                role = role
-            });
+                await SendAsync(new
+                {
+                    type = "register",
+                    role,
+                    token = adminToken ?? ""
+                });
+            }
+            else
+            {
+                await SendAsync(new
+                {
+                    type = "register",
+                    role
+                });
+            }
 
             _ = ReceiveLoopAsync(cancellation.Token);
         }
