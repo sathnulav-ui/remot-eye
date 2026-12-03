@@ -65,160 +65,202 @@ public class AdminForm : Form
 
     private void BuildInterface()
     {
-        Controls.Add(new Label
+        BackColor = Color.FromArgb(248, 249, 252);
+        ForeColor = Color.FromArgb(35, 39, 47);
+        Font = new Font("Segoe UI", 10);
+        Text = "REMOTE EYE";
+        Size = new Size(1120, 780);
+        MinimumSize = new Size(980, 680);
+
+        Panel sidebar = new()
         {
-            Text = "REMOTE EYE",
-            Font = new Font("Segoe UI", 26, FontStyle.Bold),
-            ForeColor = Color.DeepSkyBlue,
-            Location = new Point(30, 20),
+            Location = new Point(0, 0),
+            Size = new Size(250, 740),
+            BackColor = Color.White,
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left
+        };
+        Controls.Add(sidebar);
+
+        Label brand = new()
+        {
+            Text = "◉  Remote EYE",
+            Font = new Font("Segoe UI", 19, FontStyle.Bold),
+            ForeColor = Color.FromArgb(30, 45, 65),
+            Location = new Point(22, 28),
             AutoSize = true
+        };
+        sidebar.Controls.Add(brand);
+
+        Label powered = new()
+        {
+            Text = "Powered by REMOTE EYE",
+            Font = new Font("Segoe UI", 8),
+            ForeColor = Color.Gray,
+            Location = new Point(25, 62),
+            AutoSize = true
+        };
+        sidebar.Controls.Add(powered);
+
+        Label desktopTitle = new()
+        {
+            Text = "Your Desktop",
+            Font = new Font("Segoe UI", 18, FontStyle.Bold),
+            Location = new Point(22, 112),
+            AutoSize = true
+        };
+        sidebar.Controls.Add(desktopTitle);
+
+        sidebar.Controls.Add(new Label
+        {
+            Text = "Your computer can be accessed\nwith this ID and password.",
+            Location = new Point(22, 153),
+            Size = new Size(205, 45),
+            ForeColor = Color.DimGray
         });
 
-        Controls.Add(new Label
+        sidebar.Controls.Add(new Label
         {
-            Text = "ADMIN CONTROL PANEL",
-            Location = new Point(35, 75),
-            AutoSize = true
-        });
-
-        AddLabel("SERVER ADDRESS", 35, 115);
-
-        serverUrl = new TextBox
-        {
-            Text = "wss://YOUR-SERVER-URL",
-            Location = new Point(35, 145),
-            Size = new Size(500, 32),
-            BackColor = Color.FromArgb(17, 29, 49),
-            ForeColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle
-        };
-        Controls.Add(serverUrl);
-
-        connectButton = MakeButton(
-            "CONNECT", 550, 142,
-            Color.FromArgb(2, 132, 199)
-        );
-
-        connectButton.Click += async (s, e) =>
-            await ConnectAdminAsync();
-
-        Controls.Add(connectButton);
-
-        Panel controlPanel = new()
-        {
-            Location = new Point(35, 195),
-            Size = new Size(1000, 150),
-            BackColor = Color.FromArgb(17, 29, 49)
-        };
-        Controls.Add(controlPanel);
-
-        controlPanel.Controls.Add(new Label
-        {
-            Text = "YOUR ADMIN ID",
-            Location = new Point(20, 15),
+            Text = "ADMIN ID",
+            Location = new Point(24, 222),
             AutoSize = true,
-            ForeColor = Color.LightGray
+            ForeColor = Color.Gray
         });
 
         adminIdLabel = new Label
         {
-            Text = "NOT CONNECTED",
-            Location = new Point(20, 42),
-            AutoSize = true,
-            Font = new Font("Segoe UI", 18, FontStyle.Bold),
-            ForeColor = Color.DeepSkyBlue
+            Text = "Not connected",
+            Location = new Point(24, 248),
+            Size = new Size(205, 42),
+            Font = new Font("Segoe UI", 17, FontStyle.Bold),
+            ForeColor = Color.FromArgb(35, 95, 160)
         };
-        controlPanel.Controls.Add(adminIdLabel);
-
-        controlPanel.Controls.Add(new Label
-        {
-            Text = "CLIENT COMPUTER ID",
-            Location = new Point(400, 15),
-            AutoSize = true,
-            ForeColor = Color.LightGray
-        });
-
-        targetId = new TextBox
-        {
-            Location = new Point(400, 45),
-            Size = new Size(300, 32),
-            BackColor = Color.FromArgb(8, 14, 27),
-            ForeColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle
-        };
-        controlPanel.Controls.Add(targetId);
-
-        requestButton = MakeButton(
-            "SEND REQUEST", 720, 42,
-            Color.FromArgb(2, 132, 199)
-        );
-
-        requestButton.Click += async (s, e) =>
-            await SendConnectionRequestAsync();
-
-        controlPanel.Controls.Add(requestButton);
+        sidebar.Controls.Add(adminIdLabel);
 
         statusLabel = new Label
         {
-            Text = "SERVER: OFFLINE",
-            Location = new Point(20, 95),
-            AutoSize = true,
-            ForeColor = Color.Orange
+            Text = "● SERVER OFFLINE",
+            Location = new Point(24, 305),
+            Size = new Size(205, 28),
+            ForeColor = Color.DarkOrange
         };
-        controlPanel.Controls.Add(statusLabel);
+        sidebar.Controls.Add(statusLabel);
 
-        resultLabel = new Label
+        Panel notice = new()
         {
-            Text = "Waiting for connection...",
-            Location = new Point(400, 95),
-            AutoSize = true,
-            ForeColor = Color.LightGreen
+            Location = new Point(0, 585),
+            Size = new Size(250, 155),
+            BackColor = Color.FromArgb(232, 241, 252),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left
         };
-        controlPanel.Controls.Add(resultLabel);
-
-        Controls.Add(new Label
+        notice.Controls.Add(new Label
         {
-            Text = "CLIENT LIVE SCREEN",
-            Location = new Point(35, 365),
-            AutoSize = true,
-            Font = new Font("Segoe UI", 14, FontStyle.Bold),
-            ForeColor = Color.DeepSkyBlue
+            Text = "Secure remote access\n\nThe other computer must approve the connection before its screen or controls can be accessed.",
+            Location = new Point(18, 18),
+            Size = new Size(212, 120),
+            ForeColor = Color.FromArgb(45, 70, 100)
         });
+        sidebar.Controls.Add(notice);
+
+        Label connectTitle = new()
+        {
+            Text = "Control Remote Desktop  ⓘ",
+            Font = new Font("Segoe UI", 18, FontStyle.Bold),
+            Location = new Point(285, 35),
+            AutoSize = true
+        };
+        Controls.Add(connectTitle);
+
+        Panel connectCard = new()
+        {
+            Location = new Point(280, 78),
+            Size = new Size(535, 150),
+            BackColor = Color.White
+        };
+        Controls.Add(connectCard);
+
+        targetId = new TextBox
+        {
+            PlaceholderText = "Enter partner computer ID",
+            Location = new Point(22, 22),
+            Size = new Size(390, 48),
+            Font = new Font("Segoe UI", 16),
+            BorderStyle = BorderStyle.FixedSingle
+        };
+        connectCard.Controls.Add(targetId);
+
+        connectButton = MakeButton("Connect", 22, 88, Color.FromArgb(0, 112, 230));
+        connectButton.Size = new Size(390, 42);
+        connectButton.Font = new Font("Segoe UI", 11, FontStyle.Bold);
+        connectButton.Click += async (s, e) => await ConnectAdminAsync();
+        connectCard.Controls.Add(connectButton);
+
+        requestButton = MakeButton("Send Request", 0, 0, Color.FromArgb(0, 112, 230));
+        requestButton.Visible = false;
+        Controls.Add(requestButton);
+
+        Label recentTitle = new()
+        {
+            Text = "Recent Computers",
+            Font = new Font("Segoe UI", 13, FontStyle.Bold),
+            Location = new Point(285, 250),
+            AutoSize = true
+        };
+        Controls.Add(recentTitle);
+
+        Label recentInfo = new()
+        {
+            Text = "Enter a computer ID above to request a connection. Approved computers will appear here in future updates.",
+            Location = new Point(285, 282),
+            Size = new Size(740, 35),
+            ForeColor = Color.Gray
+        };
+        Controls.Add(recentInfo);
+
+        Label liveTitle = new()
+        {
+            Text = "Client Live Screen",
+            Font = new Font("Segoe UI", 13, FontStyle.Bold),
+            Location = new Point(285, 330),
+            AutoSize = true
+        };
+        Controls.Add(liveTitle);
 
         screenView = new PictureBox
         {
-            Location = new Point(35, 400),
-            Size = new Size(1000, 270),
+            Location = new Point(285, 365),
+            Size = new Size(790, 285),
             BackColor = Color.Black,
             BorderStyle = BorderStyle.FixedSingle,
             SizeMode = PictureBoxSizeMode.Zoom,
-            TabStop = true
+            TabStop = true,
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
         };
-
         screenView.MouseMove += ScreenViewMouseMove;
         screenView.MouseDown += ScreenViewMouseDown;
-
         Controls.Add(screenView);
 
-        controlButton = MakeButton(
-            "REQUEST MOUSE / KEYBOARD", 230, 690,
-            Color.FromArgb(2, 132, 199)
-        );
-        controlButton.Size = new Size(260, 38);
+        disconnectButton = MakeButton("Disconnect", 285, 675, Color.FromArgb(210, 55, 70));
+        disconnectButton.Size = new Size(145, 40);
+        disconnectButton.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        disconnectButton.Click += async (s, e) => await DisconnectAdminAsync();
+        Controls.Add(disconnectButton);
+
+        controlButton = MakeButton("Request Mouse / Keyboard", 445, 675, Color.FromArgb(0, 112, 230));
+        controlButton.Size = new Size(245, 40);
+        controlButton.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         controlButton.Enabled = false;
-        controlButton.Click += async (s, e) =>
-            await RequestControlAsync();
+        controlButton.Click += async (s, e) => await RequestControlAsync();
         Controls.Add(controlButton);
 
-        disconnectButton = MakeButton(
-            "DISCONNECT", 35, 690,
-            Color.FromArgb(190, 45, 65)
-        );
-
-        disconnectButton.Click += async (s, e) =>
-            await DisconnectAdminAsync();
-
-        Controls.Add(disconnectButton);
+        resultLabel = new Label
+        {
+            Text = "Waiting for server connection...",
+            Location = new Point(710, 685),
+            Size = new Size(350, 28),
+            ForeColor = Color.FromArgb(45, 120, 75),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+        };
+        Controls.Add(resultLabel);
     }
 
     private void AddLabel(string text, int x, int y)
