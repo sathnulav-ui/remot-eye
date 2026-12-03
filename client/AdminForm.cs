@@ -783,7 +783,22 @@ public class AdminForm : Form
     }
 
     private void SelectSession(string id) { SelectSessionWithoutFocus(id); if (sessions.TryGetValue(id, out AdminRemoteSession? session)) session.Screen.Focus(); }
-    private void SelectSessionWithoutFocus(string id) { if (sessions.ContainsKey(id)) { selectedSessionId = id; UpdateSelectedControls(); } }
+    private void SelectSessionWithoutFocus(string id)
+    {
+        if (!sessions.ContainsKey(id))
+            return;
+
+        if (selectedSessionId != id &&
+            SelectedSession is AdminRemoteSession previous)
+        {
+            // Do not leave a key held on the previously selected computer
+            // when the Admin switches to another screen.
+            ReleaseSessionKeys(previous);
+        }
+
+        selectedSessionId = id;
+        UpdateSelectedControls();
+    }
 
     private async Task RequestControlAsync()
     {
@@ -830,8 +845,30 @@ public class AdminForm : Form
     }
     private void AdminKeyUp(object? sender, KeyEventArgs e)
     {
-        AdminRemoteSession? session=SelectedSession;if(session==null)return;int key=(int)e.KeyCode;bool removed;lock(pressedAdminKeysLock)removed=session.PressedKeys.Remove(key);
-        if(!removed)return;if(session.ControlPermissionGranted&&connection.IsConnected)SendRemoteInput(session,new{action="key_up",key});e.Handled=true;e.SuppressKeyPress=true;
+        int key = (int)e.KeyCode;
+        bool releasedAny = false;
+
+        // The selected screen may have changed since KeyDown. Release the key
+        // on whichever session originally received it, not just the new one.
+        foreach (AdminRemoteSession session in sessions.Values.ToArray())
+        {
+            bool removed;
+            lock (pressedAdminKeysLock)
+                removed = session.PressedKeys.Remove(key);
+
+            if (!removed)
+                continue;
+
+            releasedAny = true;
+            if (session.ControlPermissionGranted && connection.IsConnected)
+                SendRemoteInput(session, new { action = "key_up", key });
+        }
+
+        if (releasedAny)
+        {
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
     }
     private void ReleaseSessionKeys(AdminRemoteSession session)
     {
