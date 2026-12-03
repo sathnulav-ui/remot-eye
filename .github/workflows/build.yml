@@ -38,6 +38,12 @@ jobs:
       - name: Publish Windows EXE
         run: dotnet publish client/RemoteEye.Client.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 
+      - name: Create Separate Admin and Client Apps
+        shell: pwsh
+        run: |
+          Copy-Item "publish/REMOT-EYE.exe" "publish/RemoteEYE Admin.exe"
+          Copy-Item "publish/REMOT-EYE.exe" "publish/RemoteEYE Client.exe"
+
       - name: Upload Windows App
         uses: actions/upload-artifact@v4
         with:
