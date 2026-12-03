@@ -578,6 +578,40 @@ public class AdminForm : Form
 
     private async Task HandleMessageAsync(string message)
     {
+        // WebSocket messages arrive on a background thread. Keep session state
+        // and WinForms controls on the UI thread to avoid cross-thread races.
+        if (IsDisposed || Disposing)
+            return;
+
+        if (InvokeRequired)
+        {
+            TaskCompletionSource<bool> completion =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            try
+            {
+                BeginInvoke(new Action(async () =>
+                {
+                    try
+                    {
+                        await HandleMessageAsync(message);
+                        completion.TrySetResult(true);
+                    }
+                    catch (Exception ex)
+                    {
+                        completion.TrySetException(ex);
+                    }
+                }));
+            }
+            catch (Exception ex)
+            {
+                completion.TrySetException(ex);
+            }
+
+            await completion.Task;
+            return;
+        }
+
         try
         {
             using JsonDocument doc = JsonDocument.Parse(message);
