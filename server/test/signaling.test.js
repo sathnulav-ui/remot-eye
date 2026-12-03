@@ -138,6 +138,45 @@ test("signaling server enforces approval, permissions, validation and limits", a
       assert.match(result.message, /invalid one-time password/i);
     });
 
+    await t.test("refresh one-time password after client rejects a request", async () => {
+      const clientRequest = waitForMessage(
+        client.socket,
+        (message) => message.type === "connection_request"
+      );
+      const adminSent = waitForMessage(
+        admin.socket,
+        (message) => message.type === "request_sent"
+      );
+
+      admin.socket.send(JSON.stringify({
+        type: "request",
+        targetId: client.result.id,
+        password: client.result.oneTimePassword
+      }));
+
+      const [request] = await Promise.all([clientRequest, adminSent]);
+      const refreshed = waitForMessage(
+        client.socket,
+        (message) => message.type === "credentials_refreshed"
+      );
+      const rejected = waitForMessage(
+        admin.socket,
+        (message) => message.type === "rejected"
+      );
+
+      client.socket.send(JSON.stringify({
+        type: "reject",
+        requestId: request.requestId
+      }));
+
+      const [credentials] = await Promise.all([refreshed, rejected]);
+      assert.equal(credentials.id, client.result.id);
+      assert.match(credentials.oneTimePassword, /^\\d{6}$/);
+      assert.notEqual(credentials.oneTimePassword, client.result.oneTimePassword);
+      assert.equal(credentials.passwordExpiresInSeconds, 300);
+      client.result.oneTimePassword = credentials.oneTimePassword;
+    });
+
     await t.test("require client approval before opening session", async () => {
       const clientRequest = waitForMessage(
         client.socket,
