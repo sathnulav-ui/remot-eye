@@ -38,6 +38,7 @@ public class AdminForm : Form
     private Button disconnectButton = new();
 
     private bool controlPermissionGranted;
+    private readonly HashSet<int> pressedAdminKeys = new();
 
     public AdminForm()
     {
@@ -73,6 +74,7 @@ public class AdminForm : Form
 
         KeyDown += AdminKeyDown;
         KeyUp += AdminKeyUp;
+        Deactivate += (_, _) => ReleaseAdminKeys();
     }
 
     private void BuildInterface()
@@ -529,6 +531,7 @@ public class AdminForm : Form
                         value.GetBoolean();
 
                     controlPermissionGranted = allowed;
+                    if (!allowed) ReleaseAdminKeys();
 
                     SafeUI(() =>
                     {
@@ -575,6 +578,7 @@ public class AdminForm : Form
 
                 case "disconnected":
                     controlPermissionGranted = false;
+                    ReleaseAdminKeys();
 
                     SafeUI(() =>
                     {
@@ -784,11 +788,11 @@ public class AdminForm : Form
         if (!controlPermissionGranted || !screenView.Focused)
             return;
 
-        SendRemoteInput(new
+        int key = (int)e.KeyCode;
+        if (pressedAdminKeys.Add(key))
         {
-            action = "key_down",
-            key = (int)e.KeyCode
-        });
+            SendRemoteInput(new { action = "key_down", key });
+        }
 
         e.Handled = true;
         e.SuppressKeyPress = true;
@@ -796,17 +800,29 @@ public class AdminForm : Form
 
     private void AdminKeyUp(object? sender, KeyEventArgs e)
     {
-        if (!controlPermissionGranted || !screenView.Focused)
+        int key = (int)e.KeyCode;
+        if (!pressedAdminKeys.Remove(key))
             return;
 
-        SendRemoteInput(new
-        {
-            action = "key_up",
-            key = (int)e.KeyCode
-        });
+        if (controlPermissionGranted && connection.IsConnected)
+            SendRemoteInput(new { action = "key_up", key });
 
         e.Handled = true;
         e.SuppressKeyPress = true;
+    }
+
+    private void ReleaseAdminKeys()
+    {
+        if (pressedAdminKeys.Count == 0)
+            return;
+
+        if (controlPermissionGranted && connection.IsConnected)
+        {
+            foreach (int key in pressedAdminKeys)
+                SendRemoteInput(new { action = "key_up", key });
+        }
+
+        pressedAdminKeys.Clear();
     }
 
     private void SendRemoteInput(object payload)
@@ -851,6 +867,7 @@ public class AdminForm : Form
     {
         try
         {
+            ReleaseAdminKeys();
             controlPermissionGranted = false;
 
             await connection.SendAsync(new
@@ -883,6 +900,7 @@ public class AdminForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        ReleaseAdminKeys();
         peer?.Dispose();
         connection.Dispose();
 
