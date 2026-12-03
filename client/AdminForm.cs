@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -344,6 +345,91 @@ public class AdminForm : Form
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
         };
         Controls.Add(resultLabel);
+
+        ApplyDashboardStyling();
+    }
+
+    private void ApplyDashboardStyling()
+    {
+        BackColor = Color.FromArgb(244, 247, 252);
+        ForeColor = Color.FromArgb(31, 41, 55);
+
+        foreach (Control control in Controls)
+            StyleDashboardControl(control);
+
+        foreach (Control control in Controls)
+        {
+            if (control is Panel panel)
+            {
+                panel.Padding = new Padding(8);
+                if (panel.BackColor == Color.White)
+                    panel.BackColor = Color.White;
+            }
+        }
+    }
+
+    private void StyleDashboardControl(Control control)
+    {
+        if (control is Panel panel)
+        {
+            panel.BorderStyle = BorderStyle.None;
+            panel.BackColor = Color.White;
+            ApplyRoundedCorners(panel, 16);
+        }
+        else if (control is Button button)
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 0;
+            button.Cursor = Cursors.Hand;
+            button.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            button.Height = Math.Max(button.Height, 40);
+            ApplyRoundedCorners(button, 10);
+        }
+        else if (control is TextBox textBox)
+        {
+            textBox.BorderStyle = BorderStyle.FixedSingle;
+            textBox.BackColor = Color.FromArgb(248, 250, 253);
+            textBox.ForeColor = Color.FromArgb(31, 41, 55);
+        }
+        else if (control is ListBox listBox)
+        {
+            listBox.BorderStyle = BorderStyle.None;
+            listBox.BackColor = Color.White;
+            ApplyRoundedCorners(listBox, 10);
+        }
+        else if (control is PictureBox pictureBox)
+        {
+            ApplyRoundedCorners(pictureBox, 12);
+        }
+
+        foreach (Control child in control.Controls)
+            StyleDashboardControl(child);
+    }
+
+    private static void ApplyRoundedCorners(Control control, int radius)
+    {
+        void UpdateRegion()
+        {
+            if (control.Width <= 0 || control.Height <= 0 || control.IsDisposed)
+                return;
+
+            int diameter = Math.Min(radius * 2, Math.Min(control.Width, control.Height));
+            Rectangle bounds = new(0, 0, control.Width, control.Height);
+
+            using GraphicsPath path = new();
+            path.AddArc(bounds.X, bounds.Y, diameter, diameter, 180, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Y, diameter, diameter, 270, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+
+            Region? oldRegion = control.Region;
+            control.Region = new Region(path);
+            oldRegion?.Dispose();
+        }
+
+        UpdateRegion();
+        control.Resize += (_, _) => UpdateRegion();
     }
 
     private void LoadRecentComputers()
