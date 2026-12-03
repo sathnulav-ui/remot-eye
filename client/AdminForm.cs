@@ -46,7 +46,8 @@ public class AdminForm : Form
         {
             SafeUI(() =>
             {
-                statusLabel.Text = "SERVER: " + status;
+                statusLabel.Text = "● " + status;
+                if (status == "SERVER CONNECTED") connectButton.Text = "Connect";
                 statusLabel.ForeColor =
                     status == "SERVER CONNECTED"
                     ? Color.LightGreen
@@ -191,12 +192,22 @@ public class AdminForm : Form
         connectButton = MakeButton("Connect", 22, 88, Color.FromArgb(0, 112, 230));
         connectButton.Size = new Size(390, 42);
         connectButton.Font = new Font("Segoe UI", 11, FontStyle.Bold);
-        connectButton.Click += async (s, e) => await ConnectAdminAsync();
+        connectButton.Click += async (s, e) =>
+        {
+            if (!connection.IsConnected)
+                await ConnectAdminAsync();
+            else
+                await SendConnectionRequestAsync();
+        };
         connectCard.Controls.Add(connectButton);
 
         requestButton = MakeButton("Send Request", 0, 0, Color.FromArgb(0, 112, 230));
         requestButton.Visible = false;
         Controls.Add(requestButton);
+
+        sidebar.Controls.Add(new Label { Text = "SERVER ADDRESS", Location = new Point(22, 365), AutoSize = true, ForeColor = Color.Gray });
+        serverUrl = new TextBox { Text = "wss://YOUR-SERVER-URL", Location = new Point(22, 390), Size = new Size(205, 30), Font = new Font("Segoe UI", 8), BorderStyle = BorderStyle.FixedSingle };
+        sidebar.Controls.Add(serverUrl);
 
         Label recentTitle = new()
         {
