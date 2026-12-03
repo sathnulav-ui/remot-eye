@@ -1,4 +1,3 @@
-
 const express = require("express");
 const http = require("http");
 const crypto = require("crypto");
@@ -16,13 +15,16 @@ const clients = new Map();
 const pending = new Map();
 const sessions = new Map();
 const adminRequestWindows = new Map();
+
 const ADMIN_REQUEST_LIMIT = 8;
 const ADMIN_REQUEST_WINDOW_MS = 60 * 1000;
 const PENDING_REQUEST_TTL_MS = 60 * 1000;
+const CONTROL_REQUEST_TTL_MS = 60 * 1000;
+const CLIENT_PASSWORD_TTL_MS = 5 * 60 * 1000;
 
 const PORT = process.env.PORT || 10000;
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
-const CLIENT_PASSWORD_TTL_MS = 5 * 60 * 1000;
+const TRUST_PROXY = process.env.TRUST_PROXY === "true";
 
 app.get("/", (req, res) => {
   res.json({
@@ -44,7 +46,11 @@ function send(ws, data) {
 }
 
 function makeId() {
-  return crypto.randomBytes(5).toString("hex").toUpperCase();
+  let id;
+  do {
+    id = crypto.randomBytes(5).toString("hex").toUpperCase();
+  } while (clients.has(id));
+  return id;
 }
 
 function makeOneTimePassword() {
@@ -52,33 +58,78 @@ function makeOneTimePassword() {
 }
 
 function safeTokenCompare(received, expected) {
-  if (typeof received !== "string" || !expected) return false;
+  if (typeof received !== "string" || typeof expected !== "string" || !expected) {
+    return false;
+  }
 
   const a = Buffer.from(received, "utf8");
   const b = Buffer.from(expected, "utf8");
 
-  return a.length === b.length &&
-    crypto.timingSafeEqual(a, b);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function allowAdminRequest(adminId) {
+function getClientIp(req) {
+  if (TRUST_PROXY) {
+    const forwarded = req.headers["x-forwarded-for"];
+    if (typeof forwarded === "string" && forwarded.length <= 512) {
+      const first = forwarded.split(",")[0].trim();
+      if (first) return first;
+    }
+  }
+
+  return req.socket.remoteAddress || "unknown";
+}
+
+function allowAdminRequest(ip) {
   const now = Date.now();
-  const current = adminRequestWindows.get(adminId) || [];
+  const current = adminRequestWindows.get(ip) || [];
   const recent = current.filter((time) => now - time < ADMIN_REQUEST_WINDOW_MS);
 
   if (recent.length >= ADMIN_REQUEST_LIMIT) {
-    adminRequestWindows.set(adminId, recent);
+    adminRequestWindows.set(ip, recent);
     return false;
   }
 
   recent.push(now);
-  adminRequestWindows.set(adminId, recent);
+  adminRequestWindows.set(ip, recent);
   return true;
+}
+
+function validRemoteInput(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return false;
+  }
+
+  switch (payload.action) {
+    case "mouse_move":
+      return Number.isFinite(payload.x) && Number.isFinite(payload.y) &&
+        payload.x >= 0 && payload.x <= 1 &&
+        payload.y >= 0 && payload.y <= 1;
+
+    case "mouse_click":
+      return ["left", "right", "middle"].includes(payload.button);
+
+    case "mouse_scroll":
+      return Number.isInteger(payload.delta) &&
+        payload.delta >= -1200 && payload.delta <= 1200;
+
+    case "key_down":
+    case "key_up":
+      return Number.isInteger(payload.key) &&
+        payload.key >= 1 && payload.key <= 255;
+
+    default:
+      return false;
+  }
 }
 
 function removeSession(sessionId) {
   const session = sessions.get(sessionId);
   if (!session) return;
+
+  if (session.controlRequestTimer) {
+    clearTimeout(session.controlRequestTimer);
+  }
 
   send(session.admin, { type: "disconnected" });
   send(session.client, { type: "disconnected" });
@@ -89,10 +140,11 @@ function removeSession(sessionId) {
   sessions.delete(sessionId);
 }
 
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
   ws.role = null;
   ws.id = null;
   ws.sessionId = null;
+  ws.clientIp = getClientIp(req);
 
   send(ws, {
     type: "connected",
@@ -123,17 +175,13 @@ wss.on("connection", (ws) => {
         });
       }
 
-      // Admin must provide the secret configured on the server.
-      if (data.role === "admin") {
-        if (!safeTokenCompare(data.token, ADMIN_TOKEN)) {
-          send(ws, {
-            type: "error",
-            message: "Admin authentication failed"
-          });
-
-          ws.close(1008, "Authentication failed");
-          return;
-        }
+      if (data.role === "admin" && !safeTokenCompare(data.token, ADMIN_TOKEN)) {
+        send(ws, {
+          type: "error",
+          message: "Admin authentication failed"
+        });
+        ws.close(1008, "Authentication failed");
+        return;
       }
 
       ws.role = data.role;
@@ -168,12 +216,20 @@ wss.on("connection", (ws) => {
     if (data.type === "request") {
       if (ws.role !== "admin") return;
 
-      if (typeof data.targetId !== "string") return;
-
-      if (!allowAdminRequest(ws.id)) {
+      if (typeof data.targetId !== "string" ||
+          !/^[A-F0-9]{10}$/.test(data.targetId) ||
+          typeof data.password !== "string" ||
+          !/^\d{6}$/.test(data.password)) {
         return send(ws, {
           type: "error",
-          message: "Too many connection attempts. Please wait one minute."
+          message: "Enter a valid Computer ID and 6-digit password."
+        });
+      }
+
+      if (!allowAdminRequest(ws.clientIp)) {
+        return send(ws, {
+          type: "error",
+          message: "Too many connection attempts from this network. Please wait one minute."
         });
       }
 
@@ -186,10 +242,10 @@ wss.on("connection", (ws) => {
         });
       }
 
-      if (Date.now() > client.passwordExpiresAt) {
+      if (Date.now() > client.passwordExpiresAt || !client.oneTimePassword) {
         return send(ws, {
           type: "error",
-          message: "One-time password expired. Ask the client to reconnect for a new password."
+          message: "One-time password expired or already used. Ask the client to reconnect."
         });
       }
 
@@ -200,7 +256,6 @@ wss.on("connection", (ws) => {
         });
       }
 
-      // Consume the password as soon as a valid connection request is made.
       client.oneTimePassword = null;
       client.passwordExpiresAt = 0;
 
@@ -209,6 +264,7 @@ wss.on("connection", (ws) => {
       const timeout = setTimeout(() => {
         const request = pending.get(requestId);
         if (!request) return;
+
         pending.delete(requestId);
         send(request.admin, {
           type: "error",
@@ -241,10 +297,9 @@ wss.on("connection", (ws) => {
     }
 
     if (data.type === "accept" || data.type === "reject") {
-      if (ws.role !== "client") return;
+      if (ws.role !== "client" || typeof data.requestId !== "string") return;
 
       const request = pending.get(data.requestId);
-
       if (!request || request.client !== ws) return;
 
       clearTimeout(request.timeout);
@@ -255,12 +310,16 @@ wss.on("connection", (ws) => {
         return;
       }
 
+      if (request.admin.readyState !== WebSocket.OPEN) return;
+
       const sessionId = crypto.randomUUID();
 
       sessions.set(sessionId, {
         admin: request.admin,
         client: ws,
-        controlEnabled: false
+        controlEnabled: false,
+        controlRequestPending: false,
+        controlRequestTimer: null
       });
 
       ws.sessionId = sessionId;
@@ -273,24 +332,37 @@ wss.on("connection", (ws) => {
     }
 
     const session = sessions.get(ws.sessionId);
-
     if (!session) return;
 
     if (data.type === "control_request") {
-      if (ws !== session.admin) return;
+      if (ws !== session.admin || session.controlEnabled ||
+          session.controlRequestPending) return;
 
+      session.controlRequestPending = true;
       send(session.client, {
         type: "control_permission_request",
         adminId: ws.id
       });
 
+      session.controlRequestTimer = setTimeout(() => {
+        session.controlRequestPending = false;
+        session.controlRequestTimer = null;
+        send(session.admin, { type: "control_permission_timeout" });
+      }, CONTROL_REQUEST_TTL_MS);
+
       return;
     }
 
     if (data.type === "control_permission") {
-      if (ws !== session.client) return;
+      if (ws !== session.client || typeof data.allowed !== "boolean") return;
 
-      session.controlEnabled = data.allowed === true;
+      if (session.controlRequestTimer) {
+        clearTimeout(session.controlRequestTimer);
+        session.controlRequestTimer = null;
+      }
+
+      session.controlRequestPending = false;
+      session.controlEnabled = data.allowed;
 
       send(session.admin, {
         type: "control_permission",
@@ -301,14 +373,8 @@ wss.on("connection", (ws) => {
     }
 
     if (data.type === "remote_input") {
-      if (ws !== session.admin || !session.controlEnabled) return;
-      if (!data.payload || typeof data.payload !== "object") return;
-
-      const action = data.payload.action;
-
-      if (!["mouse_move", "mouse_click", "mouse_scroll", "key_down", "key_up"].includes(action)) {
-        return;
-      }
+      if (ws !== session.admin || !session.controlEnabled ||
+          !validRemoteInput(data.payload)) return;
 
       send(session.client, {
         type: "remote_input",
@@ -319,6 +385,8 @@ wss.on("connection", (ws) => {
     }
 
     if (["offer", "answer", "ice"].includes(data.type)) {
+      if (data.payload === undefined || data.payload === null) return;
+
       const peer = session.admin === ws
         ? session.client
         : session.admin;
@@ -339,10 +407,6 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     if (ws.id && clients.get(ws.id) === ws) {
       clients.delete(ws.id);
-    }
-
-    if (ws.role === "admin" && ws.id) {
-      adminRequestWindows.delete(ws.id);
     }
 
     for (const [id, request] of pending) {
