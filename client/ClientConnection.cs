@@ -72,7 +72,7 @@ public sealed class ClientConnection : IDisposable
                 });
             }
 
-            _ = ReceiveLoopAsync(cancellation.Token);
+            _ = ReceiveLoopAsync(socket, cancellation);
         }
         catch (Exception ex)
         {
@@ -114,14 +114,14 @@ public sealed class ClientConnection : IDisposable
         }
     }
 
-    private async Task ReceiveLoopAsync(CancellationToken token)
+    private async Task ReceiveLoopAsync(ClientWebSocket activeSocket, CancellationTokenSource activeCancellation)
     {
         byte[] buffer = new byte[8192];
+        CancellationToken token = activeCancellation.Token;
 
         try
         {
-            while (socket != null &&
-                   socket.State == WebSocketState.Open &&
+            while (activeSocket.State == WebSocketState.Open &&
                    !token.IsCancellationRequested)
             {
                 using MemoryStream stream = new();
@@ -129,7 +129,7 @@ public sealed class ClientConnection : IDisposable
 
                 do
                 {
-                    result = await socket.ReceiveAsync(
+                    result = await activeSocket.ReceiveAsync(
                         new ArraySegment<byte>(buffer),
                         token);
 
@@ -160,6 +160,24 @@ public sealed class ClientConnection : IDisposable
         catch (Exception ex)
         {
             StatusChanged?.Invoke("CONNECTION ERROR: " + ex.Message);
+        }
+        finally
+        {
+            // Only clean up the connection owned by this receive loop.
+            if (ReferenceEquals(socket, activeSocket))
+            {
+                socket = null;
+                activeSocket.Dispose();
+
+                if (ReferenceEquals(cancellation, activeCancellation))
+                {
+                    cancellation = null;
+                    activeCancellation.Dispose();
+                }
+
+                if (!disposed)
+                    StatusChanged?.Invoke("DISCONNECTED");
+            }
         }
     }
 
