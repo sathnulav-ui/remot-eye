@@ -587,6 +587,16 @@ public class MainForm : Form
             return;
         }
 
+        if (label == "One-time password" && value == "Expired")
+        {
+            MessageBox.Show(
+                "This one-time password has expired. Reconnect to the server to get a new password.",
+                "REMOTE EYE",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
         Clipboard.SetText(value);
 
         MessageBox.Show(
