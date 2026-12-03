@@ -80,6 +80,16 @@ function getClientIp(req) {
   return req.socket.remoteAddress || "unknown";
 }
 
+const rateLimitCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [ip, attempts] of adminRequestWindows) {
+    const recent = attempts.filter((time) => now - time < ADMIN_REQUEST_WINDOW_MS);
+    if (recent.length === 0) adminRequestWindows.delete(ip);
+    else adminRequestWindows.set(ip, recent);
+  }
+}, 10 * 60 * 1000);
+rateLimitCleanup.unref();
+
 function allowAdminRequest(ip) {
   const now = Date.now();
   const current = adminRequestWindows.get(ip) || [];
@@ -348,6 +358,7 @@ wss.on("connection", (ws, req) => {
         session.controlRequestPending = false;
         session.controlRequestTimer = null;
         send(session.admin, { type: "control_permission_timeout" });
+        send(session.client, { type: "control_permission_expired" });
       }, CONTROL_REQUEST_TTL_MS);
 
       return;
@@ -355,6 +366,11 @@ wss.on("connection", (ws, req) => {
 
     if (data.type === "control_permission") {
       if (ws !== session.client || typeof data.allowed !== "boolean") return;
+
+      if (!session.controlRequestPending) {
+        send(session.client, { type: "control_permission_expired" });
+        return;
+      }
 
       if (session.controlRequestTimer) {
         clearTimeout(session.controlRequestTimer);
@@ -366,6 +382,10 @@ wss.on("connection", (ws, req) => {
 
       send(session.admin, {
         type: "control_permission",
+        allowed: session.controlEnabled
+      });
+      send(session.client, {
+        type: "control_permission_result",
         allowed: session.controlEnabled
       });
 
