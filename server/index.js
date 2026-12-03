@@ -18,6 +18,7 @@ const sessions = new Map();
 
 const PORT = process.env.PORT || 10000;
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
+const CLIENT_PASSWORD_TTL_MS = 5 * 60 * 1000;
 
 app.get("/", (req, res) => {
   res.json({
@@ -40,6 +41,10 @@ function send(ws, data) {
 
 function makeId() {
   return crypto.randomBytes(5).toString("hex").toUpperCase();
+}
+
+function makeOneTimePassword() {
+  return String(crypto.randomInt(0, 1000000)).padStart(6, "0");
 }
 
 function safeTokenCompare(received, expected) {
@@ -116,13 +121,19 @@ wss.on("connection", (ws) => {
       ws.id = makeId();
 
       if (data.role === "client") {
+        ws.oneTimePassword = makeOneTimePassword();
+        ws.passwordExpiresAt = Date.now() + CLIENT_PASSWORD_TTL_MS;
         clients.set(ws.id, ws);
       }
 
       send(ws, {
         type: "registered",
         id: ws.id,
-        role: ws.role
+        role: ws.role,
+        ...(data.role === "client" ? {
+          oneTimePassword: ws.oneTimePassword,
+          passwordExpiresInSeconds: Math.floor(CLIENT_PASSWORD_TTL_MS / 1000)
+        } : {})
       });
 
       return;
@@ -148,6 +159,24 @@ wss.on("connection", (ws) => {
           message: "Computer is offline"
         });
       }
+
+      if (Date.now() > client.passwordExpiresAt) {
+        return send(ws, {
+          type: "error",
+          message: "One-time password expired. Ask the client to reconnect for a new password."
+        });
+      }
+
+      if (!safeTokenCompare(data.password, client.oneTimePassword)) {
+        return send(ws, {
+          type: "error",
+          message: "Invalid one-time password"
+        });
+      }
+
+      // Consume the password as soon as a valid connection request is made.
+      client.oneTimePassword = null;
+      client.passwordExpiresAt = 0;
 
       const requestId = crypto.randomUUID();
 
