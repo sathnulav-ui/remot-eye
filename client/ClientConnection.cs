@@ -1,5 +1,5 @@
-
 using System;
+using System.IO;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -10,38 +10,47 @@ namespace RemoteEye.Client;
 
 public sealed class ClientConnection : IDisposable
 {
+    private const int MaxMessageBytes = 1024 * 1024;
+
     private ClientWebSocket? socket;
     private CancellationTokenSource? cancellation;
     private readonly SemaphoreSlim sendLock = new(1, 1);
+    private bool disposed;
 
     public event Action<string>? MessageReceived;
     public event Action<string>? StatusChanged;
 
     public bool IsConnected =>
-        socket?.State == WebSocketState.Open;
+        !disposed && socket?.State == WebSocketState.Open;
 
     public async Task ConnectAsync(
         string serverUrl,
         string role = "client",
         string? adminToken = null)
     {
+        if (disposed)
+            throw new ObjectDisposedException(nameof(ClientConnection));
+
         if (IsConnected)
             return;
 
         if (role != "client" && role != "admin")
-            throw new ArgumentException("Invalid role.");
+            throw new ArgumentException("Invalid role.", nameof(role));
+
+        if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out Uri? serverUri) ||
+            (serverUri.Scheme != "ws" && serverUri.Scheme != "wss"))
+            throw new ArgumentException("A valid ws:// or wss:// URL is required.", nameof(serverUrl));
 
         try
         {
+            cancellation?.Dispose();
             cancellation = new CancellationTokenSource();
+            socket?.Dispose();
             socket = new ClientWebSocket();
 
             StatusChanged?.Invoke("CONNECTING...");
 
-            await socket.ConnectAsync(
-                new Uri(serverUrl),
-                cancellation.Token
-            );
+            await socket.ConnectAsync(serverUri, cancellation.Token);
 
             StatusChanged?.Invoke("SERVER CONNECTED");
 
@@ -67,9 +76,14 @@ public sealed class ClientConnection : IDisposable
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke(
-                "CONNECTION ERROR: " + ex.Message
-            );
+            StatusChanged?.Invoke("CONNECTION ERROR: " + ex.Message);
+
+            socket?.Dispose();
+            socket = null;
+
+            cancellation?.Cancel();
+            cancellation?.Dispose();
+            cancellation = null;
         }
     }
 
@@ -85,14 +99,13 @@ public sealed class ClientConnection : IDisposable
 
         try
         {
-            if (IsConnected)
+            if (IsConnected && socket != null)
             {
                 await socket.SendAsync(
                     new ArraySegment<byte>(bytes),
                     WebSocketMessageType.Text,
                     true,
-                    cancellation?.Token ?? CancellationToken.None
-                );
+                    cancellation?.Token ?? CancellationToken.None);
             }
         }
         finally
@@ -111,32 +124,32 @@ public sealed class ClientConnection : IDisposable
                    socket.State == WebSocketState.Open &&
                    !token.IsCancellationRequested)
             {
-                using var stream = new System.IO.MemoryStream();
-
+                using MemoryStream stream = new();
                 WebSocketReceiveResult result;
 
                 do
                 {
                     result = await socket.ReceiveAsync(
                         new ArraySegment<byte>(buffer),
-                        token
-                    );
+                        token);
 
-                    if (result.MessageType ==
-                        WebSocketMessageType.Close)
+                    if (result.MessageType == WebSocketMessageType.Close)
                     {
                         StatusChanged?.Invoke("SERVER DISCONNECTED");
                         return;
                     }
 
+                    if (result.MessageType != WebSocketMessageType.Text)
+                        throw new InvalidDataException("The signaling server sent a non-text message.");
+
+                    if (stream.Length + result.Count > MaxMessageBytes)
+                        throw new InvalidDataException("The signaling message exceeded the 1 MB safety limit.");
+
                     stream.Write(buffer, 0, result.Count);
+                }
+                while (!result.EndOfMessage);
 
-                } while (!result.EndOfMessage);
-
-                string message = Encoding.UTF8.GetString(
-                    stream.ToArray()
-                );
-
+                string message = Encoding.UTF8.GetString(stream.ToArray());
                 MessageReceived?.Invoke(message);
             }
         }
@@ -146,41 +159,57 @@ public sealed class ClientConnection : IDisposable
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke("ERROR: " + ex.Message);
+            StatusChanged?.Invoke("CONNECTION ERROR: " + ex.Message);
         }
     }
 
     public async Task DisconnectAsync()
     {
+        cancellation?.Cancel();
+
         try
         {
-            cancellation?.Cancel();
-
             if (socket?.State == WebSocketState.Open)
             {
                 await socket.CloseAsync(
                     WebSocketCloseStatus.NormalClosure,
                     "Disconnected",
-                    CancellationToken.None
-                );
+                    CancellationToken.None);
             }
         }
         catch
         {
-            // Connection may already be closed.
+            // The connection may already be closed.
         }
+        finally
+        {
+            socket?.Dispose();
+            socket = null;
 
-        socket?.Dispose();
-        socket = null;
+            cancellation?.Dispose();
+            cancellation = null;
 
-        StatusChanged?.Invoke("DISCONNECTED");
+            StatusChanged?.Invoke("DISCONNECTED");
+        }
     }
 
     public void Dispose()
     {
+        if (disposed)
+            return;
+
+        disposed = true;
+
         cancellation?.Cancel();
         cancellation?.Dispose();
+        cancellation = null;
+
         socket?.Dispose();
+        socket = null;
+
+        MessageReceived = null;
+        StatusChanged = null;
+
         sendLock.Dispose();
     }
 }
