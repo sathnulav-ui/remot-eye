@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -14,7 +15,9 @@ public class AdminForm : Form
 {
     private readonly ClientConnection connection = new();
 
-    private WebRtcPeer? peer;
+    private readonly Dictionary<string, AdminRemoteSession> sessions = new();
+    private string? selectedSessionId;
+    private FlowLayoutPanel sessionPanel = new();
 
     private TextBox serverUrl = new();
     private TextBox targetId = new();
@@ -25,7 +28,6 @@ public class AdminForm : Form
     private Label statusLabel = new();
     private Label resultLabel = new();
 
-    private PictureBox screenView = new();
     private ListBox recentComputersList = new();
     private readonly List<string> recentComputerIds = new();
     private readonly string recentComputersFile = Path.Combine(
@@ -38,8 +40,7 @@ public class AdminForm : Form
     private Button controlButton = new();
     private Button disconnectButton = new();
 
-    private bool controlPermissionGranted;
-    private readonly HashSet<int> pressedAdminKeys = new();
+    private readonly object pressedAdminKeysLock = new();
     private readonly object pressedAdminKeysLock = new();
 
     public AdminForm()
@@ -76,16 +77,9 @@ public class AdminForm : Form
 
             if (connectionLost)
             {
-                controlPermissionGranted = false;
-                ReleaseAdminKeys();
-                _ = CleanupPeerAsync();
-
-                SafeUI(() =>
-                {
-                    controlButton.Enabled = false;
-                    controlButton.Text = "REQUEST MOUSE / KEYBOARD";
-                    resultLabel.Text = status;
-                });
+                _ = CleanupAllSessionsAsync();
+                SafeUI(() => { controlButton.Enabled = false; controlButton.Text = "REQUEST MOUSE / KEYBOARD"; resultLabel.Text = status; });
+            }
             }
         };
 
@@ -96,7 +90,7 @@ public class AdminForm : Form
 
         KeyDown += AdminKeyDown;
         KeyUp += AdminKeyUp;
-        Deactivate += (_, _) => ReleaseAdminKeys();
+        Deactivate += (_, _) => { foreach (AdminRemoteSession session in sessions.Values) ReleaseSessionKeys(session); };
     }
 
     private void BuildInterface()
@@ -308,20 +302,15 @@ public class AdminForm : Form
         };
         Controls.Add(liveTitle);
 
-        screenView = new PictureBox
+        sessionPanel = new FlowLayoutPanel
         {
-            Location = new Point(285, 400),
-            Size = new Size(790, 250),
-            BackColor = Color.Black,
-            BorderStyle = BorderStyle.FixedSingle,
-            SizeMode = PictureBoxSizeMode.Zoom,
-            TabStop = true,
-            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+            Location = new Point(285, 400), Size = new Size(790, 250),
+            BackColor = Color.FromArgb(235, 239, 246), BorderStyle = BorderStyle.FixedSingle,
+            AutoScroll = true, WrapContents = true,
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Padding = new Padding(5)
         };
-        screenView.MouseMove += ScreenViewMouseMove;
-        screenView.MouseDown += ScreenViewMouseDown;
-        screenView.MouseWheel += ScreenViewMouseWheel;
-        Controls.Add(screenView);
+        Controls.Add(sessionPanel);        Controls.Add(screenView);
 
         disconnectButton = MakeButton("Disconnect", 285, 675, Color.FromArgb(210, 55, 70));
         disconnectButton.Size = new Size(145, 40);
@@ -621,88 +610,63 @@ public class AdminForm : Form
                     break;
 
                 case "accepted":
-                    AddRecentComputer(targetId.Text.Trim().ToUpperInvariant());
-                    SafeUI(() =>
-                    {
-                        resultLabel.Text = "CLIENT APPROVED - CONNECTING";
-                        controlButton.Enabled = true;
-                    });
-
-                    await StartVideoConnectionAsync();
+                {
+                    string sessionId = root.TryGetProperty("sessionId", out JsonElement sid) ? sid.GetString() ?? "" : "";
+                    string clientId = root.TryGetProperty("clientId", out JsonElement cid) ? cid.GetString() ?? targetId.Text.Trim().ToUpperInvariant() : targetId.Text.Trim().ToUpperInvariant();
+                    if (string.IsNullOrWhiteSpace(sessionId)) throw new InvalidOperationException("Server did not provide a session ID.");
+                    AddRecentComputer(clientId);
+                    SafeUI(() => { resultLabel.Text = "CLIENT APPROVED - CONNECTING " + clientId; controlButton.Enabled = true; });
+                    await StartVideoConnectionAsync(sessionId, clientId);
                     break;
+                }
 
                 case "control_permission":
                 {
-                    bool allowed =
-                        root.TryGetProperty("allowed", out JsonElement value) &&
-                        value.GetBoolean();
-
-                    controlPermissionGranted = allowed;
-                    if (!allowed) ReleaseAdminKeys();
-
-                    SafeUI(() =>
-                    {
-                        controlButton.Text = allowed
-                            ? "CONTROL ENABLED"
-                            : "REQUEST MOUSE / KEYBOARD";
-
-                        resultLabel.Text = allowed
-                            ? "CLIENT ALLOWED REMOTE CONTROL"
-                            : "CLIENT DENIED OR REVOKED CONTROL";
-                    });
+                    AdminRemoteSession? session = FindSession(root);
+                    if (session == null) return;
+                    bool allowed = root.TryGetProperty("allowed", out JsonElement value) && value.GetBoolean();
+                    session.ControlPermissionGranted = allowed;
+                    if (!allowed) ReleaseSessionKeys(session);
+                    SafeUI(() => { session.Status.Text = session.ClientId + (allowed ? "  •  CONTROL ENABLED" : "  •  VIEW ONLY"); resultLabel.Text = allowed ? "CLIENT ALLOWED REMOTE CONTROL" : "CLIENT DENIED OR REVOKED CONTROL"; UpdateSelectedControls(); });
                     break;
                 }
                 case "control_permission_timeout":
-                    SafeUI(() =>
-                    {
-                        controlButton.Text = "REQUEST MOUSE / KEYBOARD";
-                        resultLabel.Text = "CONTROL PERMISSION REQUEST TIMED OUT";
-                    });
+                {
+                    AdminRemoteSession? session = FindSession(root);
+                    if (session == null) return;
+                    SafeUI(() => { session.Status.Text = session.ClientId + "  •  PERMISSION TIMEOUT"; resultLabel.Text = "CONTROL PERMISSION REQUEST TIMED OUT"; });
                     break;
-
+                }
                 case "answer":
                 {
-                    if (peer == null)
-                        return;
-
-                    await peer.SetRemoteDescriptionAsync(
-                        GetPayloadJson(root)
-                    );
-
-                    SafeUI(() =>
-                        resultLabel.Text = "WEBRTC ANSWER RECEIVED");
+                    AdminRemoteSession? session = FindSession(root);
+                    if (session == null) return;
+                    await session.Peer.SetRemoteDescriptionAsync(GetPayloadJson(root));
+                    SafeUI(() => resultLabel.Text = "WEBRTC ANSWER RECEIVED: " + session.ClientId);
                     break;
                 }
-
                 case "ice":
                 {
-                    if (peer == null)
-                        return;
-
-                    peer.AddIceCandidate(GetPayloadJson(root));
+                    AdminRemoteSession? session = FindSession(root);
+                    if (session == null) return;
+                    session.Peer.AddIceCandidate(GetPayloadJson(root));
+                    break;
+                }
+                case "rejected":
+                {
+                    AdminRemoteSession? session = FindSession(root);
+                    if (session != null) await RemoveSessionAsync(session.SessionId);
+                    SafeUI(() => resultLabel.Text = "CLIENT REJECTED REQUEST");
                     break;
                 }
 
-                case "rejected":
-                    SafeUI(() =>
-                        resultLabel.Text = "CLIENT REJECTED REQUEST");
-
-                    await CleanupPeerAsync();
-                    break;
-
                 case "disconnected":
-                    controlPermissionGranted = false;
-                    ReleaseAdminKeys();
-
-                    SafeUI(() =>
-                    {
-                        controlButton.Enabled = false;
-                        controlButton.Text = "REQUEST MOUSE / KEYBOARD";
-                        resultLabel.Text = "SESSION DISCONNECTED";
-                    });
-
-                    await CleanupPeerAsync();
+                {
+                    AdminRemoteSession? session = FindSession(root);
+                    if (session != null) await RemoveSessionAsync(session.SessionId);
+                    SafeUI(() => { resultLabel.Text = "SESSION DISCONNECTED"; UpdateSelectedControls(); });
                     break;
+                }
 
                 case "error":
                 {
@@ -739,291 +703,131 @@ public class AdminForm : Form
             : payload.GetRawText();
     }
 
-    private async Task StartVideoConnectionAsync()
+    private AdminRemoteSession? FindSession(JsonElement root)
     {
-        await CleanupPeerAsync();
-
-        peer = new WebRtcPeer(receiveOnly: true);
-
-        peer.LocalIceCandidateReady += candidate =>
-        {
-            using JsonDocument candidateDoc =
-                JsonDocument.Parse(candidate);
-
-            _ = connection.SendAsync(new
-            {
-                type = "ice",
-                payload = candidateDoc.RootElement.Clone()
-            });
-        };
-
-        peer.ConnectionStateChanged += state =>
-        {
-            SafeUI(() =>
-                resultLabel.Text = "WEBRTC: " + state);
-        };
-
-        peer.VideoFrameReceived += bitmap =>
-        {
-            SafeUI(() =>
-            {
-                if (IsDisposed || screenView.IsDisposed)
-                {
-                    bitmap.Dispose();
-                    return;
-                }
-
-                Image? oldImage = screenView.Image;
-                screenView.Image = bitmap;
-                oldImage?.Dispose();
-            });
-        };
-
-        string offer = await peer.CreateOfferAsync();
-
-        using JsonDocument offerDoc = JsonDocument.Parse(offer);
-
-        await connection.SendAsync(new
-        {
-            type = "offer",
-            payload = offerDoc.RootElement.Clone()
-        });
-
-        SafeUI(() =>
-            resultLabel.Text = "VIDEO OFFER SENT - WAITING...");
+        if (!root.TryGetProperty("sessionId", out JsonElement el)) return null;
+        string id = el.GetString() ?? "";
+        return sessions.TryGetValue(id, out AdminRemoteSession? found) ? found : null;
     }
+
+    private AdminRemoteSession? SelectedSession =>
+        selectedSessionId != null && sessions.TryGetValue(selectedSessionId, out AdminRemoteSession? found) ? found : null;
+
+    private void UpdateSelectedControls()
+    {
+        AdminRemoteSession? selected = SelectedSession;
+        controlButton.Enabled = selected != null && connection.IsConnected;
+        controlButton.Text = selected?.ControlPermissionGranted == true ? "CONTROL ENABLED" : "REQUEST MOUSE / KEYBOARD";
+    }
+
+    private async Task StartVideoConnectionAsync(string sessionId, string clientId)
+    {
+        if (sessions.ContainsKey(sessionId)) return;
+        AdminRemoteSession session = new(sessionId, clientId);
+        sessions.Add(sessionId, session);
+        selectedSessionId = sessionId;
+        sessionPanel.Controls.Add(session.Tile);
+        session.Screen.MouseClick += (_, _) => SelectSession(sessionId);
+        session.Screen.MouseMove += ScreenViewMouseMove;
+        session.Screen.MouseDown += ScreenViewMouseDown;
+        session.Screen.MouseWheel += ScreenViewMouseWheel;
+        session.Screen.GotFocus += (_, _) => SelectSessionWithoutFocus(sessionId);
+        session.Peer.LocalIceCandidateReady += candidate =>
+        {
+            using JsonDocument d = JsonDocument.Parse(candidate);
+            _ = connection.SendAsync(new { type = "ice", sessionId, payload = d.RootElement.Clone() });
+        };
+        session.Peer.ConnectionStateChanged += state => SafeUI(() => session.Status.Text = session.ClientId + "  •  " + state);
+        session.Peer.VideoFrameReceived += bitmap => SafeUI(() =>
+        {
+            if (IsDisposed || session.Screen.IsDisposed) { bitmap.Dispose(); return; }
+            Image? old = session.Screen.Image; session.Screen.Image = bitmap; old?.Dispose();
+        });
+        UpdateSelectedControls();
+        string offer = await session.Peer.CreateOfferAsync();
+        using JsonDocument offerDoc = JsonDocument.Parse(offer);
+        await connection.SendAsync(new { type = "offer", sessionId, payload = offerDoc.RootElement.Clone() });
+        SafeUI(() => resultLabel.Text = "VIDEO OFFER SENT: " + clientId);
+    }
+
+    private void SelectSession(string id) { SelectSessionWithoutFocus(id); if (sessions.TryGetValue(id, out AdminRemoteSession? session)) session.Screen.Focus(); }
+    private void SelectSessionWithoutFocus(string id) { if (sessions.ContainsKey(id)) { selectedSessionId = id; UpdateSelectedControls(); } }
 
     private async Task RequestControlAsync()
     {
-        if (!connection.IsConnected || peer == null)
-        {
-            MessageBox.Show("Connect to a client first.");
-            return;
-        }
-
-        if (controlPermissionGranted)
-        {
-            MessageBox.Show(
-                "Remote control is already enabled. " +
-                "The Client can revoke permission at any time."
-            );
-            return;
-        }
-
-        await connection.SendAsync(new
-        {
-            type = "control_request"
-        });
-
-        resultLabel.Text = "WAITING FOR MOUSE / KEYBOARD APPROVAL";
+        AdminRemoteSession? session = SelectedSession;
+        if (!connection.IsConnected || session == null) { MessageBox.Show("Select a connected client first."); return; }
+        if (session.ControlPermissionGranted) { MessageBox.Show("Remote control is already enabled. The Client can revoke permission at any time."); return; }
+        await connection.SendAsync(new { type = "control_request", sessionId = session.SessionId });
+        resultLabel.Text = "WAITING FOR CONTROL APPROVAL: " + session.ClientId;
     }
 
     private void ScreenViewMouseMove(object? sender, MouseEventArgs e)
     {
-        if (!controlPermissionGranted || screenView.Image == null)
-            return;
-
-        Rectangle display = GetDisplayedImageRectangle();
-
-        if (display.Width <= 0 || display.Height <= 0)
-            return;
-
-        if (!display.Contains(e.Location))
-            return;
-
-        double x = (double)(e.X - display.X) / display.Width;
-        double y = (double)(e.Y - display.Y) / display.Height;
-
-        SendRemoteInput(new
-        {
-            action = "mouse_move",
-            x,
-            y
-        });
+        if (sender is not PictureBox view || view.Tag is not string id || !sessions.TryGetValue(id, out AdminRemoteSession? session) || !session.ControlPermissionGranted || view.Image == null) return;
+        SelectSessionWithoutFocus(id);
+        Rectangle r = GetDisplayedImageRectangle(view);
+        if (r.Width <= 0 || r.Height <= 0 || !r.Contains(e.Location)) return;
+        SendRemoteInput(session, new { action = "mouse_move", x = (double)(e.X-r.X)/r.Width, y = (double)(e.Y-r.Y)/r.Height });
     }
-
     private void ScreenViewMouseDown(object? sender, MouseEventArgs e)
     {
-        screenView.Focus();
-
-        if (!controlPermissionGranted)
-            return;
-
-        Rectangle display = GetDisplayedImageRectangle();
-        if (display.Width <= 0 || display.Height <= 0 ||
-            !display.Contains(e.Location))
-            return;
-
-        string button = e.Button switch
-        {
-            MouseButtons.Left => "left",
-            MouseButtons.Right => "right",
-            MouseButtons.Middle => "middle",
-            _ => ""
-        };
-
-        if (button == "")
-            return;
-
-        SendRemoteInput(new
-        {
-            action = "mouse_click",
-            button
-        });
+        if (sender is not PictureBox view || view.Tag is not string id || !sessions.TryGetValue(id, out AdminRemoteSession? session)) return;
+        SelectSessionWithoutFocus(id); view.Focus(); if (!session.ControlPermissionGranted) return;
+        Rectangle r=GetDisplayedImageRectangle(view); if(r.Width<=0||r.Height<=0||!r.Contains(e.Location))return;
+        string button=e.Button switch { MouseButtons.Left=>"left", MouseButtons.Right=>"right", MouseButtons.Middle=>"middle", _=>"" };
+        if(button!="")SendRemoteInput(session,new{action="mouse_click",button});
     }
-
     private void ScreenViewMouseWheel(object? sender, MouseEventArgs e)
     {
-        screenView.Focus();
-
-        if (!controlPermissionGranted)
-            return;
-
-        SendRemoteInput(new
-        {
-            action = "mouse_scroll",
-            delta = Math.Clamp(e.Delta, -1200, 1200)
-        });
+        if(sender is not PictureBox view||view.Tag is not string id||!sessions.TryGetValue(id,out AdminRemoteSession? session))return;
+        SelectSessionWithoutFocus(id);view.Focus();if(session.ControlPermissionGranted)SendRemoteInput(session,new{action="mouse_scroll",delta=Math.Clamp(e.Delta,-1200,1200)});
     }
-
-    private Rectangle GetDisplayedImageRectangle()
+    private static Rectangle GetDisplayedImageRectangle(PictureBox view)
     {
-        if (screenView.Image == null)
-            return Rectangle.Empty;
-
-        float imageWidth = screenView.Image.Width;
-        float imageHeight = screenView.Image.Height;
-
-        float scale = Math.Min(
-            (float)screenView.ClientSize.Width / imageWidth,
-            (float)screenView.ClientSize.Height / imageHeight
-        );
-
-        int width = (int)(imageWidth * scale);
-        int height = (int)(imageHeight * scale);
-
-        int x = (screenView.ClientSize.Width - width) / 2;
-        int y = (screenView.ClientSize.Height - height) / 2;
-
-        return new Rectangle(x, y, width, height);
+        if(view.Image==null)return Rectangle.Empty;
+        float scale=Math.Min((float)view.ClientSize.Width/view.Image.Width,(float)view.ClientSize.Height/view.Image.Height);
+        int w=(int)(view.Image.Width*scale),h=(int)(view.Image.Height*scale);
+        return new Rectangle((view.ClientSize.Width-w)/2,(view.ClientSize.Height-h)/2,w,h);
     }
-
     private void AdminKeyDown(object? sender, KeyEventArgs e)
     {
-        if (!controlPermissionGranted || !screenView.Focused)
-            return;
-
-        int key = (int)e.KeyCode;
-        bool added;
-        lock (pressedAdminKeysLock)
-            added = pressedAdminKeys.Add(key);
-
-        if (added)
-            SendRemoteInput(new { action = "key_down", key });
-
-        e.Handled = true;
-        e.SuppressKeyPress = true;
+        AdminRemoteSession? session=SelectedSession;if(session==null||!session.ControlPermissionGranted||!session.Screen.Focused)return;
+        int key=(int)e.KeyCode;bool added;lock(pressedAdminKeysLock)added=session.PressedKeys.Add(key);
+        if(added)SendRemoteInput(session,new{action="key_down",key});e.Handled=true;e.SuppressKeyPress=true;
     }
-
     private void AdminKeyUp(object? sender, KeyEventArgs e)
     {
-        int key = (int)e.KeyCode;
-        bool removed;
-        lock (pressedAdminKeysLock)
-            removed = pressedAdminKeys.Remove(key);
-
-        if (!removed)
-            return;
-
-        if (controlPermissionGranted && connection.IsConnected)
-            SendRemoteInput(new { action = "key_up", key });
-
-        e.Handled = true;
-        e.SuppressKeyPress = true;
+        AdminRemoteSession? session=SelectedSession;if(session==null)return;int key=(int)e.KeyCode;bool removed;lock(pressedAdminKeysLock)removed=session.PressedKeys.Remove(key);
+        if(!removed)return;if(session.ControlPermissionGranted&&connection.IsConnected)SendRemoteInput(session,new{action="key_up",key});e.Handled=true;e.SuppressKeyPress=true;
     }
-
-    private void ReleaseAdminKeys()
+    private void ReleaseSessionKeys(AdminRemoteSession session)
     {
-        int[] keys;
-        lock (pressedAdminKeysLock)
-        {
-            if (pressedAdminKeys.Count == 0)
-                return;
-
-            keys = pressedAdminKeys.ToArray();
-            pressedAdminKeys.Clear();
-        }
-
-        if (controlPermissionGranted && connection.IsConnected)
-        {
-            foreach (int key in keys)
-                SendRemoteInput(new { action = "key_up", key });
-        }
+        int[] keys;lock(pressedAdminKeysLock){keys=session.PressedKeys.ToArray();session.PressedKeys.Clear();}
+        if(session.ControlPermissionGranted&&connection.IsConnected)foreach(int key in keys)SendRemoteInput(session,new{action="key_up",key});
     }
+    private void SendRemoteInput(AdminRemoteSession session,object payload)
+    { if(session.ControlPermissionGranted&&connection.IsConnected)_=connection.SendAsync(new{type="remote_input",sessionId=session.SessionId,payload}); }
 
-    private void SendRemoteInput(object payload)
+    private async Task RemoveSessionAsync(string id)
     {
-        if (!controlPermissionGranted || !connection.IsConnected)
-            return;
-
-        _ = connection.SendAsync(new
-        {
-            type = "remote_input",
-            payload
-        });
+        if(!sessions.TryGetValue(id,out AdminRemoteSession? session))return;
+        ReleaseSessionKeys(session);sessions.Remove(id);SafeUI(()=>sessionPanel.Controls.Remove(session.Tile));session.Dispose();
+        if(selectedSessionId==id)selectedSessionId=sessions.Count>0?sessions.Keys.First():null;
+        SafeUI(UpdateSelectedControls);await Task.CompletedTask;
     }
-
-    private async Task CleanupPeerAsync()
-    {
-        controlPermissionGranted = false;
-
-        SafeUI(() =>
-        {
-            controlButton.Enabled = false;
-            controlButton.Text = "REQUEST MOUSE / KEYBOARD";
-        });
-
-        if (peer != null)
-        {
-            peer.Dispose();
-            peer = null;
-        }
-
-        SafeUI(() =>
-        {
-            if (screenView.Image != null)
-            {
-                Image oldImage = screenView.Image;
-                screenView.Image = null;
-                oldImage.Dispose();
-            }
-        });
-
-        await Task.CompletedTask;
-    }
-
+    private async Task CleanupAllSessionsAsync()
+    { foreach(string id in new List<string>(sessions.Keys))await RemoveSessionAsync(id);selectedSessionId=null;SafeUI(UpdateSelectedControls); }
     private async Task DisconnectAdminAsync()
     {
         try
         {
-            ReleaseAdminKeys();
-            controlPermissionGranted = false;
-
-            await connection.SendAsync(new
-            {
-                type = "disconnect"
-            });
-
-            await CleanupPeerAsync();
-            await connection.DisconnectAsync();
-
-            adminIdLabel.Text = "NOT CONNECTED";
-            resultLabel.Text = "DISCONNECTED";
+            foreach(AdminRemoteSession session in sessions.Values)ReleaseSessionKeys(session);
+            if(connection.IsConnected)await connection.SendAsync(new{type="disconnect"});
+            await CleanupAllSessionsAsync();await connection.DisconnectAsync();
+            adminIdLabel.Text="NOT CONNECTED";resultLabel.Text="DISCONNECTED";
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show(ex.Message, "Disconnect Error");
-        }
+        catch(Exception ex){MessageBox.Show(ex.Message,"Disconnect Error");}
     }
 
     private void SafeUI(Action action)
@@ -1050,13 +854,9 @@ public class AdminForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        ReleaseAdminKeys();
-        peer?.Dispose();
+        foreach (AdminRemoteSession session in sessions.Values) session.Dispose();
+        sessions.Clear();
         connection.Dispose();
-
-        if (screenView.Image != null)
-            screenView.Image.Dispose();
-
         base.OnFormClosed(e);
     }
 }
