@@ -1,3 +1,4 @@
+
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -13,6 +14,7 @@ public class MainForm : Form
 
     private WebRtcPeer? peer;
     private ScreenVideoSession? screenSession;
+    private ScreenSharingService? sharingService;
 
     private TextBox serverUrl = new();
     private Label idLabel = new();
@@ -23,7 +25,9 @@ public class MainForm : Form
     private Button revokeButton = new();
     private Panel serverSettingsPanel = new();
     private Label settingsLink = new();
+    private ComboBox monitorSelector = new();
 
+    private int selectedMonitorIndex;
     private bool permissionGranted;
     private bool controlPermissionGranted;
 
@@ -47,6 +51,7 @@ public class MainForm : Form
                 statusLabel.Text = status == "SERVER CONNECTED"
                     ? "●  Ready — server connected"
                     : "●  Server offline";
+
                 statusLabel.ForeColor = status == "SERVER CONNECTED"
                     ? Color.FromArgb(27, 157, 132)
                     : Color.FromArgb(205, 139, 35);
@@ -79,14 +84,18 @@ public class MainForm : Form
             Size = new Size(54, 54),
             BackColor = Color.FromArgb(22, 123, 205)
         };
+
         logoMark.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
             using Pen pen = new(Color.White, 2.5F);
+
             e.Graphics.DrawEllipse(pen, 7, 15, 40, 24);
             e.Graphics.DrawEllipse(pen, 20, 19, 14, 14);
             e.Graphics.FillEllipse(Brushes.White, 25, 24, 5, 5);
         };
+
         Controls.Add(logoMark);
 
         Label brand = new()
@@ -145,7 +154,7 @@ public class MainForm : Form
         idLabel = new Label
         {
             Text = "Not connected",
-            Font = new Font("Segoe UI", 18, FontStyle.Regular),
+            Font = new Font("Segoe UI", 18),
             ForeColor = Color.FromArgb(45, 50, 58),
             AutoSize = true,
             Location = new Point(10, 29)
@@ -153,7 +162,9 @@ public class MainForm : Form
         idCard.Controls.Add(idLabel);
 
         Button copyIdButton = MakeIconButton("⋮", 322, 15);
-        copyIdButton.Click += (_, _) => CopyValue(idLabel.Text, "Computer ID");
+        copyIdButton.Click += (_, _) =>
+            CopyValue(idLabel.Text, "Computer ID");
+
         idCard.Controls.Add(copyIdButton);
 
         Panel passwordCard = CreateInfoCard(22, 294, 365, 76);
@@ -172,7 +183,7 @@ public class MainForm : Form
         passwordLabel = new Label
         {
             Text = "Waiting for server...",
-            Font = new Font("Segoe UI", 15, FontStyle.Regular),
+            Font = new Font("Segoe UI", 15),
             ForeColor = Color.FromArgb(45, 50, 58),
             AutoSize = true,
             Location = new Point(10, 34)
@@ -180,16 +191,67 @@ public class MainForm : Form
         passwordCard.Controls.Add(passwordLabel);
 
         Button copyPasswordButton = MakeIconButton("⧉", 322, 24);
-        copyPasswordButton.Click += (_, _) => CopyValue(passwordLabel.Text, "One-time password");
+        copyPasswordButton.Click += (_, _) =>
+            CopyValue(passwordLabel.Text, "One-time password");
+
         passwordCard.Controls.Add(copyPasswordButton);
+
+        Label monitorCaption = new()
+        {
+            Text = "SELECT MONITOR",
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = Color.FromArgb(65, 72, 85),
+            AutoSize = true,
+            Location = new Point(22, 380)
+        };
+        Controls.Add(monitorCaption);
+
+        monitorSelector = new ComboBox
+        {
+            Location = new Point(145, 376),
+            Size = new Size(242, 30),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Font = new Font("Segoe UI", 9.5F),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(35, 39, 48)
+        };
+
+        RefreshMonitorOptions();
+
+        monitorSelector.SelectedIndexChanged += (_, _) =>
+        {
+            if (monitorSelector.SelectedIndex < 0)
+                return;
+
+            selectedMonitorIndex = monitorSelector.SelectedIndex;
+
+            try
+            {
+                sharingService?.SelectScreen(selectedMonitorIndex);
+
+                requestLabel.Text =
+                    "Selected " + monitorSelector.SelectedItem;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    ex.Message,
+                    "Monitor Selection Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+        };
+
+        Controls.Add(monitorSelector);
 
         GradientPanel securityPanel = new()
         {
-            Location = new Point(0, 405),
+            Location = new Point(0, 425),
             Size = new Size(410, 195),
             StartColor = Color.FromArgb(220, 50, 190),
             EndColor = Color.FromArgb(246, 105, 125)
         };
+
         securityPanel.Paint += (_, e) =>
         {
             using LinearGradientBrush brush = new(
@@ -197,13 +259,21 @@ public class MainForm : Form
                 securityPanel.StartColor,
                 securityPanel.EndColor,
                 LinearGradientMode.Horizontal);
-            e.Graphics.FillRectangle(brush, securityPanel.ClientRectangle);
+
+            e.Graphics.FillRectangle(
+                brush,
+                securityPanel.ClientRectangle);
         };
+
         Controls.Add(securityPanel);
 
         Label securityText = new()
         {
-            Text = "For your security, the other computer must\napprove every connection before its screen\ncan be viewed. Mouse and keyboard control\nrequire separate permission. You can revoke\ncontrol at any time.",
+            Text = "For your security, the other computer must\n" +
+                   "approve every connection before its screen\n" +
+                   "can be viewed. Mouse and keyboard control\n" +
+                   "require separate permission. You can revoke\n" +
+                   "control at any time.",
             Font = new Font("Segoe UI", 9.5F),
             ForeColor = Color.White,
             AutoSize = true,
@@ -222,8 +292,10 @@ public class MainForm : Form
             Location = new Point(105, 135),
             Cursor = Cursors.Hand
         };
+
         securityButton.FlatAppearance.BorderColor = Color.White;
         securityButton.FlatAppearance.BorderSize = 1;
+
         securityButton.Click += (_, _) => MessageBox.Show(
             "REMOTE EYE only shares your screen after you approve a connection. " +
             "Mouse and keyboard control require a separate approval. " +
@@ -231,6 +303,7 @@ public class MainForm : Form
             "REMOTE EYE Security",
             MessageBoxButtons.OK,
             MessageBoxIcon.Information);
+
         securityPanel.Controls.Add(securityButton);
 
         statusLabel = new Label
@@ -264,6 +337,7 @@ public class MainForm : Form
             Location = new Point(22, 678),
             Enabled = false
         };
+
         revokeButton.FlatAppearance.BorderSize = 0;
         revokeButton.Click += async (_, _) => await RevokeControlAsync();
         Controls.Add(revokeButton);
@@ -277,6 +351,7 @@ public class MainForm : Form
             Cursor = Cursors.Hand,
             Location = new Point(22, 735)
         };
+
         settingsLink.Click += (_, _) => ToggleServerSettings();
         Controls.Add(settingsLink);
 
@@ -320,6 +395,7 @@ public class MainForm : Form
             Location = new Point(10, 65),
             Size = new Size(165, 34)
         };
+
         connectButton.FlatAppearance.BorderSize = 0;
         connectButton.Click += async (_, _) => await ConnectToServerAsync();
         serverSettingsPanel.Controls.Add(connectButton);
@@ -334,6 +410,7 @@ public class MainForm : Form
             Location = new Point(185, 65),
             Size = new Size(165, 34)
         };
+
         disconnectButton.FlatAppearance.BorderSize = 0;
         disconnectButton.Click += async (_, _) => await DisconnectFromServerAsync();
         serverSettingsPanel.Controls.Add(disconnectButton);
@@ -349,6 +426,30 @@ public class MainForm : Form
         Controls.Add(footer);
     }
 
+    private void RefreshMonitorOptions()
+    {
+        Screen[] screens = Screen.AllScreens;
+
+        monitorSelector.Items.Clear();
+
+        selectedMonitorIndex = 0;
+
+        for (int i = 0; i < screens.Length; i++)
+        {
+            string monitorName = screens[i].Primary
+                ? $"Monitor {i + 1} - Primary"
+                : $"Monitor {i + 1}";
+
+            monitorSelector.Items.Add(monitorName);
+
+            if (screens[i].Primary)
+                selectedMonitorIndex = i;
+        }
+
+        if (monitorSelector.Items.Count > 0)
+            monitorSelector.SelectedIndex = selectedMonitorIndex;
+    }
+
     private Panel CreateInfoCard(int x, int y, int width, int height)
     {
         Panel card = new()
@@ -358,13 +459,28 @@ public class MainForm : Form
             BackColor = Color.White,
             BorderStyle = BorderStyle.None
         };
+
         card.Paint += (_, e) =>
         {
             using Pen border = new(Color.FromArgb(225, 228, 233));
-            e.Graphics.DrawRectangle(border, 0, 0, card.Width - 1, card.Height - 1);
+
+            e.Graphics.DrawRectangle(
+                border,
+                0,
+                0,
+                card.Width - 1,
+                card.Height - 1);
+
             using Pen accent = new(Color.FromArgb(0, 126, 220), 3);
-            e.Graphics.DrawLine(accent, 1, 1, 1, card.Height - 2);
+
+            e.Graphics.DrawLine(
+                accent,
+                1,
+                1,
+                1,
+                card.Height - 2);
         };
+
         return card;
     }
 
@@ -394,17 +510,25 @@ public class MainForm : Form
         }
 
         Clipboard.SetText(value);
-        MessageBox.Show(label + " copied.", "REMOTE EYE",
-            MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+        MessageBox.Show(
+            label + " copied.",
+            "REMOTE EYE",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
     }
 
     private void ToggleServerSettings()
     {
         serverSettingsPanel.Visible = !serverSettingsPanel.Visible;
+
         settingsLink.Text = serverSettingsPanel.Visible
             ? "Server settings  ▴"
             : "Server settings  ▾";
-        AutoScrollMinSize = new Size(0, serverSettingsPanel.Visible ? 890 : 760);
+
+        AutoScrollMinSize = new Size(
+            0,
+            serverSettingsPanel.Visible ? 890 : 760);
     }
 
     private async Task ConnectToServerAsync()
@@ -439,6 +563,7 @@ public class MainForm : Form
         try
         {
             using JsonDocument doc = JsonDocument.Parse(message);
+
             JsonElement root = doc.RootElement;
 
             if (!root.TryGetProperty("type", out JsonElement typeElement))
@@ -451,9 +576,12 @@ public class MainForm : Form
                 case "registered":
                 {
                     string id = root.GetProperty("id").GetString() ?? "";
-                    string otp = root.TryGetProperty("oneTimePassword", out JsonElement passwordElement)
-                        ? passwordElement.GetString() ?? "Unavailable"
-                        : "Not provided";
+
+                    string otp = root.TryGetProperty(
+                        "oneTimePassword",
+                        out JsonElement passwordElement)
+                            ? passwordElement.GetString() ?? "Unavailable"
+                            : "Not provided";
 
                     SafeUI(() =>
                     {
@@ -461,30 +589,41 @@ public class MainForm : Form
                         passwordLabel.Text = otp;
                         requestLabel.Text = "Computer registered successfully";
                     });
+
                     break;
                 }
 
                 case "connection_request":
                 {
-                    string requestId = root.GetProperty("requestId").GetString() ?? "";
-                    string adminId = root.GetProperty("adminId").GetString() ?? "";
+                    string requestId =
+                        root.GetProperty("requestId").GetString() ?? "";
 
-                    SafeUI(() => _ = HandleConnectionRequestAsync(requestId, adminId));
+                    string adminId =
+                        root.GetProperty("adminId").GetString() ?? "";
+
+                    SafeUI(() =>
+                        _ = HandleConnectionRequestAsync(requestId, adminId));
+
                     break;
                 }
 
                 case "accepted":
                     SafeUI(() => requestLabel.Text = "CONNECTION APPROVED");
+
                     await PrepareVideoSessionAsync();
+
                     break;
 
                 case "control_permission_request":
                 {
-                    string adminId = root.TryGetProperty("adminId", out JsonElement admin)
-                        ? admin.GetString() ?? "Unknown"
-                        : "Unknown";
+                    string adminId =
+                        root.TryGetProperty("adminId", out JsonElement admin)
+                            ? admin.GetString() ?? "Unknown"
+                            : "Unknown";
 
-                    SafeUI(() => _ = HandleControlPermissionRequestAsync(adminId));
+                    SafeUI(() =>
+                        _ = HandleControlPermissionRequestAsync(adminId));
+
                     break;
                 }
 
@@ -495,31 +634,38 @@ public class MainForm : Form
                         value.GetBoolean();
 
                     controlPermissionGranted = allowed;
+
                     if (!allowed)
                         RemoteInputController.ReleaseAllKeys();
 
                     SafeUI(() =>
                     {
                         revokeButton.Enabled = allowed;
+
                         requestLabel.Text = allowed
                             ? "REMOTE CONTROL ALLOWED"
                             : "REMOTE CONTROL DENIED";
                     });
+
                     break;
                 }
 
                 case "control_permission_expired":
                     controlPermissionGranted = false;
                     RemoteInputController.ReleaseAllKeys();
+
                     SafeUI(() =>
                     {
                         revokeButton.Enabled = false;
                         requestLabel.Text = "CONTROL PERMISSION REQUEST EXPIRED";
                     });
+
                     break;
 
                 case "connection_request_expired":
-                    SafeUI(() => requestLabel.Text = "CONNECTION REQUEST EXPIRED");
+                    SafeUI(() =>
+                        requestLabel.Text = "CONNECTION REQUEST EXPIRED");
+
                     break;
 
                 case "remote_input":
@@ -527,10 +673,13 @@ public class MainForm : Form
                     if (!controlPermissionGranted)
                         return;
 
-                    if (!root.TryGetProperty("payload", out JsonElement payload))
+                    if (!root.TryGetProperty(
+                        "payload",
+                        out JsonElement payload))
                         return;
 
                     HandleRemoteInput(payload);
+
                     break;
                 }
 
@@ -540,64 +689,82 @@ public class MainForm : Form
                         return;
 
                     string offer = GetPayloadJson(root);
+
                     string answer = await peer.CreateAnswerAsync(offer);
 
                     using JsonDocument answerDoc = JsonDocument.Parse(answer);
+
                     await connection.SendAsync(new
                     {
                         type = "answer",
                         payload = answerDoc.RootElement.Clone()
                     });
 
-                    SafeUI(() => requestLabel.Text = "WEBRTC ANSWER SENT");
+                    SafeUI(() =>
+                        requestLabel.Text = "WEBRTC ANSWER SENT");
+
                     break;
                 }
 
                 case "answer":
                     if (peer != null)
                         await peer.SetRemoteDescriptionAsync(GetPayloadJson(root));
+
                     break;
 
                 case "ice":
                     if (peer != null)
                         peer.AddIceCandidate(GetPayloadJson(root));
+
                     break;
 
                 case "rejected":
                     SafeUI(() => requestLabel.Text = "CONNECTION REJECTED");
+
                     await CleanupVideoSessionAsync();
+
                     break;
 
                 case "disconnected":
                     controlPermissionGranted = false;
                     RemoteInputController.ReleaseAllKeys();
+
                     SafeUI(() =>
                     {
                         revokeButton.Enabled = false;
                         requestLabel.Text = "SESSION DISCONNECTED";
                     });
+
                     await CleanupVideoSessionAsync();
+
                     break;
 
                 case "error":
                 {
-                    string error = root.TryGetProperty("message", out JsonElement msg)
-                        ? msg.GetString() ?? "Unknown error"
-                        : "Unknown error";
-                    SafeUI(() => MessageBox.Show(error, "REMOTE EYE ERROR"));
+                    string error =
+                        root.TryGetProperty("message", out JsonElement msg)
+                            ? msg.GetString() ?? "Unknown error"
+                            : "Unknown error";
+
+                    SafeUI(() =>
+                        MessageBox.Show(error, "REMOTE EYE ERROR"));
+
                     break;
                 }
             }
         }
         catch (Exception ex)
         {
-            SafeUI(() => MessageBox.Show(ex.Message, "REMOTE EYE ERROR"));
+            SafeUI(() =>
+                MessageBox.Show(ex.Message, "REMOTE EYE ERROR"));
         }
     }
 
     private void HandleRemoteInput(JsonElement payload)
     {
-        if (!payload.TryGetProperty("action", out JsonElement actionElement))
+        if (!payload.TryGetProperty(
+            "action",
+            out JsonElement actionElement))
             return;
 
         string action = actionElement.GetString() ?? "";
@@ -609,18 +776,25 @@ public class MainForm : Form
                     payload.GetProperty("x").GetDouble(),
                     payload.GetProperty("y").GetDouble());
                 break;
+
             case "mouse_click":
                 RemoteInputController.MouseClick(
                     payload.GetProperty("button").GetString() ?? "");
                 break;
+
             case "mouse_scroll":
-                RemoteInputController.MouseScroll(payload.GetProperty("delta").GetInt32());
+                RemoteInputController.MouseScroll(
+                    payload.GetProperty("delta").GetInt32());
                 break;
+
             case "key_down":
-                RemoteInputController.KeyDown(payload.GetProperty("key").GetInt32());
+                RemoteInputController.KeyDown(
+                    payload.GetProperty("key").GetInt32());
                 break;
+
             case "key_up":
-                RemoteInputController.KeyUp(payload.GetProperty("key").GetInt32());
+                RemoteInputController.KeyUp(
+                    payload.GetProperty("key").GetInt32());
                 break;
         }
     }
@@ -629,7 +803,12 @@ public class MainForm : Form
     {
         if (!permissionGranted)
         {
-            await connection.SendAsync(new { type = "control_permission", allowed = false });
+            await connection.SendAsync(new
+            {
+                type = "control_permission",
+                allowed = false
+            });
+
             return;
         }
 
@@ -642,6 +821,7 @@ public class MainForm : Form
             MessageBoxIcon.Warning);
 
         bool allowed = result == DialogResult.Yes;
+
         controlPermissionGranted = false;
 
         await connection.SendAsync(new
@@ -671,23 +851,37 @@ public class MainForm : Form
     private async Task RevokeControlAsync()
     {
         controlPermissionGranted = false;
+
         RemoteInputController.ReleaseAllKeys();
-        await connection.SendAsync(new { type = "control_permission", allowed = false });
+
+        await connection.SendAsync(new
+        {
+            type = "control_permission",
+            allowed = false
+        });
+
         revokeButton.Enabled = false;
         requestLabel.Text = "REMOTE CONTROL REVOKED";
     }
 
     private string GetPayloadJson(JsonElement root)
     {
-        if (!root.TryGetProperty("payload", out JsonElement payload))
-            throw new InvalidOperationException("Missing signaling payload.");
+        if (!root.TryGetProperty(
+            "payload",
+            out JsonElement payload))
+        {
+            throw new InvalidOperationException(
+                "Missing signaling payload.");
+        }
 
         return payload.ValueKind == JsonValueKind.String
             ? payload.GetString() ?? ""
             : payload.GetRawText();
     }
 
-    private async Task HandleConnectionRequestAsync(string requestId, string adminId)
+    private async Task HandleConnectionRequestAsync(
+        string requestId,
+        string adminId)
     {
         DialogResult result = MessageBox.Show(
             "An Admin wants to connect to your computer.\n\n" +
@@ -701,12 +895,22 @@ public class MainForm : Form
         {
             if (result == DialogResult.Yes)
             {
-                await connection.SendAsync(new { type = "accept", requestId });
+                await connection.SendAsync(new
+                {
+                    type = "accept",
+                    requestId
+                });
+
                 requestLabel.Text = "CONNECTION APPROVED";
             }
             else
             {
-                await connection.SendAsync(new { type = "reject", requestId });
+                await connection.SendAsync(new
+                {
+                    type = "reject",
+                    requestId
+                });
+
                 requestLabel.Text = "CONNECTION REJECTED";
             }
         }
@@ -724,7 +928,9 @@ public class MainForm : Form
 
         peer.LocalIceCandidateReady += candidate =>
         {
-            using JsonDocument candidateDoc = JsonDocument.Parse(candidate);
+            using JsonDocument candidateDoc =
+                JsonDocument.Parse(candidate);
+
             _ = connection.SendAsync(new
             {
                 type = "ice",
@@ -735,39 +941,80 @@ public class MainForm : Form
         peer.ConnectionStateChanged += state =>
             SafeUI(() => requestLabel.Text = "WEBRTC: " + state);
 
-        ScreenSharingService sharing = new();
-        screenSession = new ScreenVideoSession(peer, sharing);
+        sharingService = new ScreenSharingService();
+
+        Screen[] screens = sharingService.GetAvailableScreens();
+
+        if (screens.Length == 0)
+        {
+            requestLabel.Text = "NO MONITOR FOUND";
+
+            await connection.SendAsync(new
+            {
+                type = "disconnect"
+            });
+
+            await CleanupVideoSessionAsync();
+
+            return;
+        }
+
+        if (selectedMonitorIndex >= screens.Length)
+            selectedMonitorIndex = 0;
+
+        sharingService.SelectScreen(selectedMonitorIndex);
+
+        screenSession = new ScreenVideoSession(
+            peer,
+            sharingService);
+
         screenSession.ErrorOccurred += error =>
-            SafeUI(() => MessageBox.Show(error, "Screen Sharing Error"));
+            SafeUI(() => MessageBox.Show(
+                error,
+                "Screen Sharing Error"));
 
         permissionGranted = screenSession.Start();
 
         if (!permissionGranted)
         {
             requestLabel.Text = "SCREEN SHARING NOT ALLOWED";
-            await connection.SendAsync(new { type = "disconnect" });
+
+            await connection.SendAsync(new
+            {
+                type = "disconnect"
+            });
+
             await CleanupVideoSessionAsync();
+
             return;
         }
 
-        requestLabel.Text = "SCREEN SHARING STARTED";
+        requestLabel.Text =
+            "SCREEN SHARING STARTED - MONITOR " +
+            (selectedMonitorIndex + 1);
     }
 
     private async Task CleanupVideoSessionAsync()
     {
         controlPermissionGranted = false;
+
         RemoteInputController.ReleaseAllKeys();
+
         revokeButton.Enabled = false;
 
         if (screenSession != null)
         {
             await screenSession.StopAsync();
+
             screenSession.Dispose();
+
             screenSession = null;
+            sharingService = null;
         }
 
         peer?.Dispose();
         peer = null;
+
         permissionGranted = false;
     }
 
@@ -776,12 +1023,25 @@ public class MainForm : Form
         try
         {
             if (controlPermissionGranted)
-                await connection.SendAsync(new { type = "control_permission", allowed = false });
+            {
+                await connection.SendAsync(new
+                {
+                    type = "control_permission",
+                    allowed = false
+                });
+            }
 
             controlPermissionGranted = false;
+
             RemoteInputController.ReleaseAllKeys();
-            await connection.SendAsync(new { type = "disconnect" });
+
+            await connection.SendAsync(new
+            {
+                type = "disconnect"
+            });
+
             await CleanupVideoSessionAsync();
+
             await connection.DisconnectAsync();
 
             idLabel.Text = "Not connected";
@@ -810,6 +1070,7 @@ public class MainForm : Form
         screenSession?.Dispose();
         peer?.Dispose();
         connection.Dispose();
+
         base.OnFormClosed(e);
     }
 
