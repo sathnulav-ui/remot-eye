@@ -1,0 +1,28 @@
+name: Deploy REMOTE EYE Server to Fly.io
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "Dockerfile"
+      - "fly.toml"
+      - "server/**"
+      - ".github/workflows/deploy-fly.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy server
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy to Fly.io
+        run: flyctl deploy --remote-only --app remot-eye
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
