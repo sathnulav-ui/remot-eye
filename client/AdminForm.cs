@@ -16,6 +16,7 @@ public class AdminForm : Form
     private TextBox serverUrl = new();
     private TextBox targetId = new();
     private TextBox targetPassword = new();
+    private TextBox adminToken = new();
 
     private Label adminIdLabel = new();
     private Label statusLabel = new();
@@ -222,6 +223,10 @@ public class AdminForm : Form
         serverUrl = new TextBox { Text = "wss://YOUR-SERVER-URL", Location = new Point(22, 390), Size = new Size(205, 30), Font = new Font("Segoe UI", 8), BorderStyle = BorderStyle.FixedSingle };
         sidebar.Controls.Add(serverUrl);
 
+        sidebar.Controls.Add(new Label { Text = "ADMIN AUTHENTICATION TOKEN", Location = new Point(22, 435), AutoSize = true, ForeColor = Color.Gray, Font = new Font("Segoe UI", 8) });
+        adminToken = new TextBox { Location = new Point(22, 460), Size = new Size(205, 30), Font = new Font("Segoe UI", 9), BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true, PlaceholderText = "Enter server admin token" };
+        sidebar.Controls.Add(adminToken);
+
         Label recentTitle = new()
         {
             Text = "Recent Computers",
@@ -330,7 +335,14 @@ public class AdminForm : Form
 
         try
         {
-            await connection.ConnectAsync(url, "admin");
+            string token = adminToken.Text.Trim();
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                MessageBox.Show("Enter the Admin Token configured in the server environment before connecting.");
+                return;
+            }
+
+            await connection.ConnectAsync(url, "admin", token);
         }
         finally
         {
