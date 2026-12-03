@@ -296,6 +296,7 @@ public class AdminForm : Form
         };
         screenView.MouseMove += ScreenViewMouseMove;
         screenView.MouseDown += ScreenViewMouseDown;
+        screenView.MouseWheel += ScreenViewMouseWheel;
         Controls.Add(screenView);
 
         disconnectButton = MakeButton("Disconnect", 285, 675, Color.FromArgb(210, 55, 70));
@@ -739,6 +740,20 @@ public class AdminForm : Form
         {
             action = "mouse_click",
             button
+        });
+    }
+
+    private void ScreenViewMouseWheel(object? sender, MouseEventArgs e)
+    {
+        screenView.Focus();
+
+        if (!controlPermissionGranted)
+            return;
+
+        SendRemoteInput(new
+        {
+            action = "mouse_scroll",
+            delta = Math.Clamp(e.Delta, -1200, 1200)
         });
     }
 
