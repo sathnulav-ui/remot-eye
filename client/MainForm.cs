@@ -26,6 +26,8 @@ public class MainForm : Form
     private Panel serverSettingsPanel = new();
     private Label settingsLink = new();
     private ComboBox monitorSelector = new();
+    private readonly System.Windows.Forms.Timer passwordExpiryTimer = new() { Interval = 1000 };
+    private DateTime passwordExpiresAt;
 
     private int selectedMonitorIndex;
     private bool permissionGranted;
@@ -43,6 +45,8 @@ public class MainForm : Form
         AutoScroll = true;
 
         BuildInterface();
+
+        passwordExpiryTimer.Tick += (_, _) => UpdatePasswordExpiry();
 
         connection.StatusChanged += status =>
         {
@@ -657,10 +661,19 @@ public class MainForm : Form
                             ? passwordElement.GetString() ?? "Unavailable"
                             : "Not provided";
 
+                    int passwordLifetime = root.TryGetProperty(
+                        "passwordExpiresInSeconds",
+                        out JsonElement lifetimeElement) &&
+                        lifetimeElement.TryGetInt32(out int seconds)
+                            ? Math.Clamp(seconds, 1, 3600)
+                            : 300;
+
                     SafeUI(() =>
                     {
                         idLabel.Text = id;
                         passwordLabel.Text = otp;
+                        passwordExpiresAt = DateTime.UtcNow.AddSeconds(passwordLifetime);
+                        passwordExpiryTimer.Start();
                         requestLabel.Text = "Computer registered successfully";
                     });
 
@@ -832,6 +845,24 @@ public class MainForm : Form
             SafeUI(() =>
                 MessageBox.Show(ex.Message, "REMOTE EYE ERROR"));
         }
+    }
+
+    private void UpdatePasswordExpiry()
+    {
+        if (string.IsNullOrWhiteSpace(passwordLabel.Text) ||
+            passwordLabel.Text == "Waiting for server..." ||
+            passwordLabel.Text == "Expired")
+        {
+            passwordExpiryTimer.Stop();
+            return;
+        }
+
+        if (DateTime.UtcNow < passwordExpiresAt)
+            return;
+
+        passwordExpiryTimer.Stop();
+        passwordLabel.Text = "Expired";
+        requestLabel.Text = "One-time password expired. Reconnect to get a new password.";
     }
 
     private void HandleRemoteInput(JsonElement payload)
@@ -1111,6 +1142,8 @@ public class MainForm : Form
 
         SafeUI(() =>
         {
+            passwordExpiryTimer.Stop();
+            passwordExpiresAt = DateTime.MinValue;
             idLabel.Text = "Not connected";
             passwordLabel.Text = "Waiting for server...";
             revokeButton.Enabled = false;
@@ -1148,6 +1181,8 @@ public class MainForm : Form
 
             await connection.DisconnectAsync();
 
+            passwordExpiryTimer.Stop();
+            passwordExpiresAt = DateTime.MinValue;
             idLabel.Text = "Not connected";
             passwordLabel.Text = "Waiting for server...";
             requestLabel.Text = "Waiting for connection requests...";
@@ -1171,6 +1206,8 @@ public class MainForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        passwordExpiryTimer.Stop();
+        passwordExpiryTimer.Dispose();
         screenSession?.Dispose();
         peer?.Dispose();
         connection.Dispose();
