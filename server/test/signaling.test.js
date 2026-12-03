@@ -196,9 +196,13 @@ test("signaling server enforces approval, permissions, validation and limits", a
       }));
       await allowed;
 
+      admin.socket.send(JSON.stringify({
+        type: "remote_input",
+        payload: { action: "mouse_move", x: 2, y: 0.5 }
+      }));
       await expectNoMessage(
         client.socket,
-        (message) => message.type === "remote_input",
+        (message) => message.type === "remote_input"
       );
 
       const validInput = waitForMessage(
