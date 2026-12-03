@@ -1,6 +1,8 @@
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -23,6 +25,12 @@ public class AdminForm : Form
     private Label resultLabel = new();
 
     private PictureBox screenView = new();
+    private ListBox recentComputersList = new();
+    private readonly List<string> recentComputerIds = new();
+    private readonly string recentComputersFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "REMOTE EYE",
+        "recent-computers.json");
 
     private Button connectButton = new();
     private Button requestButton = new();
@@ -43,6 +51,7 @@ public class AdminForm : Form
         KeyPreview = true;
 
         BuildInterface();
+        LoadRecentComputers();
 
         connection.StatusChanged += status =>
         {
@@ -236,28 +245,49 @@ public class AdminForm : Form
         };
         Controls.Add(recentTitle);
 
-        Label recentInfo = new()
+        recentComputersList = new ListBox
         {
-            Text = "Enter a computer ID above to request a connection. Approved computers will appear here in future updates.",
             Location = new Point(285, 282),
-            Size = new Size(740, 35),
-            ForeColor = Color.Gray
+            Size = new Size(790, 58),
+            Font = new Font("Segoe UI", 10),
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(45, 55, 70),
+            IntegralHeight = false
         };
-        Controls.Add(recentInfo);
+        recentComputersList.SelectedIndexChanged += (_, _) =>
+        {
+            if (recentComputersList.SelectedItem is string selectedId)
+            {
+                targetId.Text = selectedId;
+                targetPassword.Focus();
+            }
+        };
+        Controls.Add(recentComputersList);
+
+        Label recentHint = new()
+        {
+            Text = "Select a saved ID above. A fresh one-time password is still required.",
+            Location = new Point(285, 343),
+            Size = new Size(740, 24),
+            ForeColor = Color.Gray,
+            Font = new Font("Segoe UI", 8)
+        };
+        Controls.Add(recentHint);
 
         Label liveTitle = new()
         {
             Text = "Client Live Screen",
             Font = new Font("Segoe UI", 13, FontStyle.Bold),
-            Location = new Point(285, 330),
+            Location = new Point(285, 368),
             AutoSize = true
         };
         Controls.Add(liveTitle);
 
         screenView = new PictureBox
         {
-            Location = new Point(285, 365),
-            Size = new Size(790, 285),
+            Location = new Point(285, 400),
+            Size = new Size(790, 250),
             BackColor = Color.Black,
             BorderStyle = BorderStyle.FixedSingle,
             SizeMode = PictureBoxSizeMode.Zoom,
@@ -290,6 +320,71 @@ public class AdminForm : Form
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
         };
         Controls.Add(resultLabel);
+    }
+
+    private void LoadRecentComputers()
+    {
+        try
+        {
+            if (!File.Exists(recentComputersFile))
+                return;
+
+            string json = File.ReadAllText(recentComputersFile);
+            List<string>? saved = JsonSerializer.Deserialize<List<string>>(json);
+            if (saved == null)
+                return;
+
+            foreach (string id in saved)
+            {
+                string cleanId = id.Trim().ToUpperInvariant();
+                if (!string.IsNullOrWhiteSpace(cleanId) &&
+                    !recentComputerIds.Contains(cleanId))
+                {
+                    recentComputerIds.Add(cleanId);
+                    recentComputersList.Items.Add(cleanId);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            resultLabel.Text = "Could not load recent computers: " + ex.Message;
+        }
+    }
+
+    private void AddRecentComputer(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return;
+
+        id = id.Trim().ToUpperInvariant();
+
+        if (recentComputerIds.Contains(id))
+            return;
+
+        recentComputerIds.Insert(0, id);
+
+        // Keep a small local history. OTPs are never stored.
+        if (recentComputerIds.Count > 10)
+            recentComputerIds.RemoveAt(recentComputerIds.Count - 1);
+
+        recentComputersList.Items.Clear();
+        foreach (string savedId in recentComputerIds)
+            recentComputersList.Items.Add(savedId);
+
+        try
+        {
+            string? directory = Path.GetDirectoryName(recentComputersFile);
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
+
+            File.WriteAllText(
+                recentComputersFile,
+                JsonSerializer.Serialize(recentComputerIds));
+        }
+        catch (Exception ex)
+        {
+            resultLabel.Text = "Could not save recent computers: " + ex.Message;
+        }
     }
 
     private void AddLabel(string text, int x, int y)
@@ -416,6 +511,7 @@ public class AdminForm : Form
                     break;
 
                 case "accepted":
+                    AddRecentComputer(targetId.Text.Trim().ToUpperInvariant());
                     SafeUI(() =>
                     {
                         resultLabel.Text = "CLIENT APPROVED - CONNECTING";
