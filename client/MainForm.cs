@@ -539,6 +539,7 @@ public class MainForm : Form
 
                 case "disconnected":
                     controlPermissionGranted = false;
+                    RemoteInputController.ReleaseAllKeys();
                     SafeUI(() =>
                     {
                         revokeButton.Enabled = false;
@@ -629,6 +630,7 @@ public class MainForm : Form
     private async Task RevokeControlAsync()
     {
         controlPermissionGranted = false;
+        RemoteInputController.ReleaseAllKeys();
         await connection.SendAsync(new { type = "control_permission", allowed = false });
         revokeButton.Enabled = false;
         requestLabel.Text = "REMOTE CONTROL REVOKED";
@@ -713,6 +715,7 @@ public class MainForm : Form
     private async Task CleanupVideoSessionAsync()
     {
         controlPermissionGranted = false;
+        RemoteInputController.ReleaseAllKeys();
         revokeButton.Enabled = false;
 
         if (screenSession != null)
@@ -735,6 +738,7 @@ public class MainForm : Form
                 await connection.SendAsync(new { type = "control_permission", allowed = false });
 
             controlPermissionGranted = false;
+            RemoteInputController.ReleaseAllKeys();
             await connection.SendAsync(new { type = "disconnect" });
             await CleanupVideoSessionAsync();
             await connection.DisconnectAsync();
