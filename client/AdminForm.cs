@@ -232,7 +232,7 @@ public class AdminForm : Form
         Controls.Add(requestButton);
 
         sidebar.Controls.Add(new Label { Text = "SERVER ADDRESS", Location = new Point(22, 365), AutoSize = true, ForeColor = Color.Gray });
-        serverUrl = new TextBox { Text = "wss://YOUR-SERVER-URL", Location = new Point(22, 390), Size = new Size(205, 30), Font = new Font("Segoe UI", 8), BorderStyle = BorderStyle.FixedSingle };
+        serverUrl = new TextBox { Text = "wss://remot-eye.fly.dev", Location = new Point(22, 390), Size = new Size(205, 30), Font = new Font("Segoe UI", 8), BorderStyle = BorderStyle.FixedSingle };
         sidebar.Controls.Add(serverUrl);
 
         sidebar.Controls.Add(new Label { Text = "ADMIN AUTHENTICATION TOKEN", Location = new Point(22, 435), AutoSize = true, ForeColor = Color.Gray, Font = new Font("Segoe UI", 8) });
