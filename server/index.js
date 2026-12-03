@@ -15,6 +15,10 @@ const wss = new WebSocketServer({
 const clients = new Map();
 const pending = new Map();
 const sessions = new Map();
+const adminRequestWindows = new Map();
+const ADMIN_REQUEST_LIMIT = 8;
+const ADMIN_REQUEST_WINDOW_MS = 60 * 1000;
+const PENDING_REQUEST_TTL_MS = 60 * 1000;
 
 const PORT = process.env.PORT || 10000;
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
@@ -55,6 +59,21 @@ function safeTokenCompare(received, expected) {
 
   return a.length === b.length &&
     crypto.timingSafeEqual(a, b);
+}
+
+function allowAdminRequest(adminId) {
+  const now = Date.now();
+  const current = adminRequestWindows.get(adminId) || [];
+  const recent = current.filter((time) => now - time < ADMIN_REQUEST_WINDOW_MS);
+
+  if (recent.length >= ADMIN_REQUEST_LIMIT) {
+    adminRequestWindows.set(adminId, recent);
+    return false;
+  }
+
+  recent.push(now);
+  adminRequestWindows.set(adminId, recent);
+  return true;
 }
 
 function removeSession(sessionId) {
@@ -151,6 +170,13 @@ wss.on("connection", (ws) => {
 
       if (typeof data.targetId !== "string") return;
 
+      if (!allowAdminRequest(ws.id)) {
+        return send(ws, {
+          type: "error",
+          message: "Too many connection attempts. Please wait one minute."
+        });
+      }
+
       const client = clients.get(data.targetId);
 
       if (!client || client.readyState !== WebSocket.OPEN) {
@@ -180,9 +206,24 @@ wss.on("connection", (ws) => {
 
       const requestId = crypto.randomUUID();
 
+      const timeout = setTimeout(() => {
+        const request = pending.get(requestId);
+        if (!request) return;
+        pending.delete(requestId);
+        send(request.admin, {
+          type: "error",
+          message: "Client approval request timed out."
+        });
+        send(request.client, {
+          type: "connection_request_expired",
+          requestId
+        });
+      }, PENDING_REQUEST_TTL_MS);
+
       pending.set(requestId, {
         admin: ws,
-        client
+        client,
+        timeout
       });
 
       send(client, {
@@ -206,6 +247,7 @@ wss.on("connection", (ws) => {
 
       if (!request || request.client !== ws) return;
 
+      clearTimeout(request.timeout);
       pending.delete(data.requestId);
 
       if (data.type === "reject") {
@@ -299,8 +341,13 @@ wss.on("connection", (ws) => {
       clients.delete(ws.id);
     }
 
+    if (ws.role === "admin" && ws.id) {
+      adminRequestWindows.delete(ws.id);
+    }
+
     for (const [id, request] of pending) {
       if (request.admin === ws || request.client === ws) {
+        clearTimeout(request.timeout);
         pending.delete(id);
       }
     }
