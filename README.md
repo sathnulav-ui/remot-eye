@@ -2,6 +2,8 @@
 
 REMOTE EYE is a Windows remote desktop application with separate Admin and Client launchers.
 
+**Browser page note:** `client.html` is an interface preview only. It generates a local demo ID and does not connect to the signaling server. Real remote sessions require the Windows Client and Admin applications.
+
 ## Security model
 
 1. The Client registers and displays a Computer ID and a six-digit one-time password.
