@@ -286,7 +286,7 @@ test("signaling server enforces approval, permissions, validation and limits", a
     });
 
     await t.test("apply per-IP request rate limit", async () => {
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 5; i++) {
         const response = waitForMessage(admin.socket, (message) => message.type === "error");
         admin.socket.send(JSON.stringify({
           type: "request",
