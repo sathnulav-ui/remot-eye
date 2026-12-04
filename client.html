@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>REMOT EYE - Client</title>
+<title>REMOTE EYE - Browser Demo Preview</title>
 
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -35,7 +35,8 @@ header{
 
 .logo span{color:#38bdf8}
 
-.online{color:#4ade80;font-size:13px}
+.online{color:#fbbf24;font-size:13px}
+.demo-banner{width:92%;max-width:1000px;margin:24px auto 0;padding:15px 18px;border:1px solid #b7791f;border-radius:10px;background:#3b2a12;color:#fde68a;line-height:1.6;font-weight:600}
 
 main{
  width:92%;
@@ -156,41 +157,42 @@ footer{
 
 <header>
  <div class="logo">REMOT <span>EYE</span></div>
- <div class="online">● CLIENT READY</div>
+ <div class="online">● DEMO PREVIEW ONLY</div>
 </header>
+
+<div class="demo-banner">DEMO ONLY — This browser page does not connect to the REMOTE EYE server and cannot share or control a computer. Use the Windows Client and Admin applications for real connections.</div>
 
 <main>
 
-<h1>Client Computer</h1>
+<h1>Browser UI Preview</h1>
 <p class="subtitle">
- Welcome to REMOT EYE Remote Support.
+ Preview of the client interface. This page does not create a real remote session.
 </p>
 
 <div class="grid">
 
 <section class="card">
 
-<h2>My Computer ID</h2>
+<h2>Demo Computer ID</h2>
 
-<p>Your computer identification number:</p>
+<p>This browser-only ID is not valid in the Windows Admin application:</p>
 
 <div class="id" id="computerID">Loading...</div>
 
 <button onclick="copyID()">Copy Computer ID</button>
 
 <div class="status" id="connectionStatus">
-Status: Waiting for connection server.
+Demo mode: not connected to the REMOTE EYE server.
 </div>
 
 </section>
 
 <section class="card">
 
-<h2>Security Settings</h2>
+<h2>Demo Password Field</h2>
 
 <p>
-Create a connection password for your computer.
-Keep this password private.
+This field only demonstrates the interface. It does not create or save a server password.
 </p>
 
 <input
@@ -203,7 +205,7 @@ Keep this password private.
 <button onclick="savePassword()">Save Password</button>
 
 <div class="status" id="passwordStatus">
-Password has not been configured.
+Demo only — no server password configured.
 </div>
 
 </section>
@@ -212,11 +214,10 @@ Password has not been configured.
 
 <div class="card" style="margin-top:22px">
 
-<h2>Remote Connection</h2>
+<h2>Remote Connection (Demo)</h2>
 
 <p>
-Incoming connection requests will appear here
-when the secure server is connected.
+The buttons below only preview the permission dialog. No real connection requests are received.
 </p>
 
 <div class="status" id="requestStatus">
@@ -241,7 +242,7 @@ You can reject any request or disconnect at any time.
 </main>
 
 <footer>
-REMOT EYE © 2026 | Secure Remote Desktop
+REMOTE EYE © 2026 | Browser UI Demo — No Remote Access
 </footer>
 
 <!-- Permission Popup -->
