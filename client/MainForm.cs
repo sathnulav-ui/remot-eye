@@ -650,6 +650,33 @@ public class MainForm : Form
 
     private async Task HandleServerMessageAsync(string message)
     {
+        // WebSocket callbacks run on a background thread. Marshal the entire
+        // message handler to the WinForms UI thread before touching controls
+        // or creating/cleaning up screen-sharing sessions.
+        if (IsDisposed || Disposing)
+            return;
+
+        if (InvokeRequired)
+        {
+            try
+            {
+                Task handlerTask = (Task)Invoke(
+                    new Func<Task>(() => HandleServerMessageAsync(message)));
+
+                await handlerTask;
+            }
+            catch (InvalidOperationException)
+            {
+                // The form may close while a server message is being dispatched.
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ignore messages received after the form has closed.
+            }
+
+            return;
+        }
+
         try
         {
             using JsonDocument doc = JsonDocument.Parse(message);
