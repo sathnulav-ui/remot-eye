@@ -44,7 +44,7 @@ public class AdminForm : Form
 
     public AdminForm()
     {
-        Text = "REMOTE EYE - Admin";
+        Text = "REMOTE EYE — Admin Dashboard";
         Size = new Size(1100, 780);
         MinimumSize = new Size(900, 650);
         StartPosition = FormStartPosition.CenterScreen;
