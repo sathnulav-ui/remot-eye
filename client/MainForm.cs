@@ -669,10 +669,6 @@ public class MainForm : Form
             {
                 // The form may close while a server message is being dispatched.
             }
-            catch (ObjectDisposedException)
-            {
-                // Ignore messages received after the form has closed.
-            }
 
             return;
         }
