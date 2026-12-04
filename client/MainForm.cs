@@ -403,7 +403,7 @@ public class MainForm : Form
 
         serverUrl = new TextBox
         {
-            Text = "wss://remotapp.eye.lk",
+            Text = "wss://vihans.eye.lk",
             Font = new Font("Segoe UI", 9),
             Location = new Point(10, 30),
             Size = new Size(340, 27),
