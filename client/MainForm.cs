@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Text.Json;
@@ -28,6 +29,8 @@ public class MainForm : Form
     private ComboBox monitorSelector = new();
     private readonly System.Windows.Forms.Timer passwordExpiryTimer = new() { Interval = 1000 };
     private DateTime passwordExpiresAt;
+    private string? pendingOfferDescription;
+    private readonly Queue<string> pendingRemoteIceCandidates = new();
 
     private int selectedMonitorIndex;
     private bool permissionGranted;
@@ -755,11 +758,13 @@ public class MainForm : Form
                 }
 
                 case "accepted":
+                {
+                    pendingOfferDescription = null;
+                    pendingRemoteIceCandidates.Clear();
                     SafeUI(() => requestLabel.Text = "CONNECTION APPROVED");
-
                     await PrepareVideoSessionAsync();
-
                     break;
+                }
 
                 case "control_permission_request":
                 {
@@ -832,24 +837,17 @@ public class MainForm : Form
 
                 case "offer":
                 {
-                    if (peer == null)
-                        return;
-
                     string offer = GetPayloadJson(root);
 
-                    string answer = await peer.CreateAnswerAsync(offer);
-
-                    using JsonDocument answerDoc = JsonDocument.Parse(answer);
-
-                    await connection.SendAsync(new
+                    // The Admin can send its offer immediately after approval.
+                    // Keep it if the Client is still creating its WebRTC peer.
+                    if (peer == null)
                     {
-                        type = "answer",
-                        payload = answerDoc.RootElement.Clone()
-                    });
+                        pendingOfferDescription = offer;
+                        break;
+                    }
 
-                    SafeUI(() =>
-                        requestLabel.Text = "WEBRTC ANSWER SENT");
-
+                    await SendAnswerForOfferAsync(offer);
                     break;
                 }
 
@@ -860,19 +858,28 @@ public class MainForm : Form
                     break;
 
                 case "ice":
-                    if (peer != null)
-                        peer.AddIceCandidate(GetPayloadJson(root));
+                {
+                    string candidate = GetPayloadJson(root);
+
+                    // ICE can arrive before the WebRTC peer is ready.
+                    if (peer == null)
+                        pendingRemoteIceCandidates.Enqueue(candidate);
+                    else
+                        peer.AddIceCandidate(candidate);
 
                     break;
+                }
 
                 case "rejected":
+                    pendingOfferDescription = null;
+                    pendingRemoteIceCandidates.Clear();
                     SafeUI(() => requestLabel.Text = "CONNECTION REJECTED");
-
                     await CleanupVideoSessionAsync();
-
                     break;
 
                 case "disconnected":
+                    pendingOfferDescription = null;
+                    pendingRemoteIceCandidates.Clear();
                     controlPermissionGranted = false;
                     RemoteInputController.ReleaseAllKeys();
 
@@ -1106,6 +1113,17 @@ public class MainForm : Form
         peer.ConnectionStateChanged += state =>
             SafeUI(() => requestLabel.Text = "WEBRTC: " + state);
 
+        // Apply any signaling messages that arrived during peer creation.
+        while (pendingRemoteIceCandidates.Count > 0)
+            peer.AddIceCandidate(pendingRemoteIceCandidates.Dequeue());
+
+        if (!string.IsNullOrWhiteSpace(pendingOfferDescription))
+        {
+            string pendingOffer = pendingOfferDescription;
+            pendingOfferDescription = null;
+            await SendAnswerForOfferAsync(pendingOffer);
+        }
+
         sharingService = new ScreenSharingService();
 
         Screen[] screens = sharingService.GetAvailableScreens();
@@ -1158,6 +1176,27 @@ public class MainForm : Form
         requestLabel.Text =
             "SCREEN SHARING STARTED - MONITOR " +
             (selectedMonitorIndex + 1);
+    }
+
+    private async Task SendAnswerForOfferAsync(string offer)
+    {
+        WebRtcPeer? activePeer = peer;
+        if (activePeer == null)
+        {
+            pendingOfferDescription = offer;
+            return;
+        }
+
+        string answer = await activePeer.CreateAnswerAsync(offer);
+        using JsonDocument answerDoc = JsonDocument.Parse(answer);
+
+        await connection.SendAsync(new
+        {
+            type = "answer",
+            payload = answerDoc.RootElement.Clone()
+        });
+
+        SafeUI(() => requestLabel.Text = "WEBRTC ANSWER SENT");
     }
 
     private async Task CleanupVideoSessionAsync()
