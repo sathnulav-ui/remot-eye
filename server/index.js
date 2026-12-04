@@ -45,7 +45,7 @@ const CONTROL_REQUEST_TTL_MS = Math.max(
 );
 const CLIENT_PASSWORD_TTL_MS = 5 * 60 * 1000;
 
-const PORT = process.env.PORT || 10000;
+const PORT = process.env.PORT || 5000;
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
 const TRUST_PROXY = process.env.TRUST_PROXY === "true";
 
