@@ -28,6 +28,8 @@ public class MainForm : Form
     private Label settingsLink = new();
     private ComboBox monitorSelector = new();
     private readonly System.Windows.Forms.Timer passwordExpiryTimer = new() { Interval = 1000 };
+    private readonly System.Windows.Forms.Timer reconnectTimer = new() { Interval = 5000 };
+    private bool userRequestedDisconnect;
     private DateTime passwordExpiresAt;
     private string? pendingOfferDescription;
     private readonly Queue<string> pendingRemoteIceCandidates = new();
@@ -50,6 +52,14 @@ public class MainForm : Form
         BuildInterface();
 
         passwordExpiryTimer.Tick += (_, _) => UpdatePasswordExpiry();
+        reconnectTimer.Tick += async (_, _) =>
+        {
+            reconnectTimer.Stop();
+            if (IsDisposed || Disposing || userRequestedDisconnect || connection.IsConnected)
+                return;
+
+            await ConnectToServerAsync(automatic: true);
+        };
 
         connection.StatusChanged += status =>
         {
@@ -624,8 +634,14 @@ public class MainForm : Form
             serverSettingsPanel.Visible ? 890 : 760);
     }
 
-    private async Task ConnectToServerAsync()
+    private async Task ConnectToServerAsync(bool automatic = false)
     {
+        if (!automatic)
+        {
+            userRequestedDisconnect = false;
+            reconnectTimer.Stop();
+        }
+
         string url = serverUrl.Text.Trim();
 
         if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
@@ -636,6 +652,8 @@ public class MainForm : Form
         }
 
         connectButton.Enabled = false;
+        if (automatic)
+            SafeUI(() => requestLabel.Text = "RECONNECTING TO SERVER...");
 
         try
         {
@@ -1252,10 +1270,16 @@ public class MainForm : Form
                     ? "SERVER CONNECTION FAILED"
                     : "SERVER DISCONNECTED";
         });
+
+        if (!userRequestedDisconnect && !IsDisposed && !Disposing)
+            reconnectTimer.Start();
     }
 
     private async Task DisconnectFromServerAsync()
     {
+        userRequestedDisconnect = true;
+        reconnectTimer.Stop();
+
         try
         {
             if (controlPermissionGranted)
@@ -1307,6 +1331,8 @@ public class MainForm : Form
     {
         passwordExpiryTimer.Stop();
         passwordExpiryTimer.Dispose();
+        reconnectTimer.Stop();
+        reconnectTimer.Dispose();
         screenSession?.Dispose();
         peer?.Dispose();
         connection.Dispose();
