@@ -40,7 +40,7 @@ public class MainForm : Form
 
     public MainForm()
     {
-        Text = "RemoteEYE Client";
+        Text = "REMOTE EYE — Client Dashboard";
         ClientSize = new Size(430, 820);
         MinimumSize = new Size(390, 700);
         StartPosition = FormStartPosition.CenterScreen;
@@ -274,8 +274,8 @@ public class MainForm : Form
         {
             Location = new Point(0, 425),
             Size = new Size(410, 195),
-            StartColor = Color.FromArgb(220, 50, 190),
-            EndColor = Color.FromArgb(246, 105, 125)
+            StartColor = Color.FromArgb(22, 119, 205),
+            EndColor = Color.FromArgb(56, 157, 220)
         };
 
         securityPanel.Paint += (_, e) =>
