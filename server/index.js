@@ -379,7 +379,11 @@ wss.on("connection", (ws, req) => {
         return;
       }
 
-      if (request.admin.readyState !== WebSocket.OPEN || ws.sessionId) return;
+      if (request.admin.readyState !== WebSocket.OPEN || ws.sessionId) {
+        send(ws, { type: "connection_request_expired", requestId: data.requestId });
+        refreshClientPassword(ws);
+        return;
+      }
 
       const sessionId = crypto.randomUUID();
 
