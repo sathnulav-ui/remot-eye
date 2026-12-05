@@ -103,25 +103,7 @@ public class MainForm : Form
         };
         Controls.Add(powered);
 
-        Panel logoMark = new()
-        {
-            Location = new Point(22, 38),
-            Size = new Size(54, 54),
-            BackColor = Color.FromArgb(22, 123, 205)
-        };
-
-        logoMark.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-
-            using Pen pen = new(Color.White, 2.5F);
-
-            e.Graphics.DrawEllipse(pen, 7, 15, 40, 24);
-            e.Graphics.DrawEllipse(pen, 20, 19, 14, 14);
-            e.Graphics.FillEllipse(Brushes.White, 25, 24, 5, 5);
-        };
-
-        Controls.Add(logoMark);
+        Controls.Add(BrandLogo.Create(22, 38, 54));
 
         Label brand = new()
         {
