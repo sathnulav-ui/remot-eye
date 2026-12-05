@@ -188,7 +188,7 @@ function getSessionForMessage(ws, data) {
   if (ws.role === "client") {
     return ws.sessionId ? sessions.get(ws.sessionId) : null;
   }
-  if (ws.role !== "admin") return null;
+  if (ws.role !== "admin" && ws.role !== "viewer") return null;
 
   const id = typeof data.sessionId === "string"
     ? data.sessionId
@@ -231,7 +231,7 @@ wss.on("connection", (ws, req) => {
     if (data.type === "register") {
       if (ws.role) return;
 
-      if (!["client", "admin"].includes(data.role)) {
+      if (!["client", "admin", "viewer"].includes(data.role)) {
         return send(ws, {
           type: "error",
           message: "Invalid role"
@@ -277,7 +277,7 @@ wss.on("connection", (ws, req) => {
     }
 
     if (data.type === "request") {
-      if (ws.role !== "admin") return;
+      if (ws.role !== "admin" && ws.role !== "viewer") return;
 
       if (typeof data.targetId !== "string" ||
           !/^[A-F0-9]{10}$/.test(data.targetId) ||
@@ -507,7 +507,7 @@ wss.on("connection", (ws, req) => {
       }
     }
 
-    if (ws.role === "admin") {
+    if (ws.role === "admin" || ws.role === "viewer") {
       for (const sessionId of [...ws.sessions]) removeSession(sessionId);
     } else if (ws.sessionId) {
       removeSession(ws.sessionId);
