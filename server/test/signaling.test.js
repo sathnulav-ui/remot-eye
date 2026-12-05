@@ -348,6 +348,16 @@ test("signaling server enforces approval, permissions, validation and limits", a
         viewer.socket.send(JSON.stringify({ type: "control_request" }));
         await controlPromptCheck;
 
+        const remoteInputCheck = expectNoMessage(
+          browserHost.socket,
+          (message) => message.type === "remote_input"
+        );
+        viewer.socket.send(JSON.stringify({
+          type: "remote_input",
+          payload: { action: "mouse_move", x: 0.5, y: 0.5 }
+        }));
+        await remoteInputCheck;
+
         const hostDisconnected = waitForMessage(
           browserHost.socket,
           (message) => message.type === "disconnected"
