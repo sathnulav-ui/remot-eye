@@ -411,8 +411,8 @@ wss.on("connection", (ws, req) => {
     if (!sessionId) return;
 
     if (data.type === "control_request") {
-      if (ws !== session.admin || session.controlEnabled ||
-          session.controlRequestPending) return;
+      if (ws.role !== "admin" || ws !== session.admin ||
+          session.controlEnabled || session.controlRequestPending) return;
 
       session.controlRequestPending = true;
       send(session.client, {
@@ -461,8 +461,8 @@ wss.on("connection", (ws, req) => {
     }
 
     if (data.type === "remote_input") {
-      if (ws !== session.admin || !session.controlEnabled ||
-          !validRemoteInput(data.payload)) return;
+      if (ws.role !== "admin" || ws !== session.admin ||
+          !session.controlEnabled || !validRemoteInput(data.payload)) return;
 
       send(session.client, {
         type: "remote_input",
