@@ -109,12 +109,14 @@ public class AdminForm : Form
         };
         Controls.Add(sidebar);
 
+        sidebar.Controls.Add(BrandLogo.Create(22, 22, 38));
+
         Label brand = new()
         {
-            Text = "◉  Remote EYE",
+            Text = "Remote EYE",
             Font = new Font("Segoe UI", 19, FontStyle.Bold),
             ForeColor = Color.FromArgb(30, 45, 65),
-            Location = new Point(22, 28),
+            Location = new Point(68, 28),
             AutoSize = true
         };
         sidebar.Controls.Add(brand);
