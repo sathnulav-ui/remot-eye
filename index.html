@@ -1,134 +1,274 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>REMOT EYE | Remote Desktop</title>
+<meta name="theme-color" content="#0b1220">
+<title>REMOTE EYE | Browser Viewer</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{
-  font-family:Segoe UI,Arial,sans-serif;
-  background:#080e1b;color:#fff;
-  min-height:100vh;
-}
-header{
-  height:75px;padding:0 7%;
-  display:flex;align-items:center;
-  justify-content:space-between;
-  background:#101a2d;border-bottom:1px solid #263650;
-}
-.logo{font-size:25px;font-weight:800;letter-spacing:2px}
-.logo span{color:#38bdf8}
-.status{color:#4ade80;font-size:13px}
-main{max-width:1100px;margin:55px auto;padding:20px}
-.welcome{margin-bottom:35px}
-.welcome h1{font-size:32px;margin-bottom:10px}
-.welcome p{color:#91a4bd}
-.grid{
- display:grid;grid-template-columns:1fr 1fr;
- gap:22px;
-}
-.card{
- background:#111d31;border:1px solid #293c58;
- border-radius:15px;padding:28px;
-}
-.card h2{font-size:20px;margin-bottom:12px}
-.card p{color:#91a4bd;font-size:14px;line-height:1.7}
-input{
- width:100%;padding:15px;margin:18px 0;
- border-radius:8px;border:1px solid #344967;
- background:#091426;color:white;font-size:16px;
- outline:none;
-}
-input:focus{border-color:#38bdf8}
-button{
- padding:13px 22px;border:0;border-radius:8px;
- background:#0284c7;color:white;
- font-size:15px;font-weight:bold;cursor:pointer;
-}
-button:hover{background:#0369a1}
-.secondary{background:#263750}
-.id{
- font-size:29px;font-weight:bold;
- color:#38bdf8;margin:20px 0;
- letter-spacing:3px;
-}
-.note{
- margin-top:25px;padding:15px;
- background:#1b293d;border-radius:9px;
- color:#a9bdd6;font-size:13px;line-height:1.6;
-}
-footer{text-align:center;padding:35px;color:#71849e;font-size:13px}
-@media(max-width:700px){
- .grid{grid-template-columns:1fr}
- main{margin:25px auto}
- header{padding:0 5%}
-}
+:root{color-scheme:dark;--bg:#080e1b;--panel:#111d31;--line:#293c58;--muted:#9aabc2;--blue:#0ea5e9;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#142641 0,#080e1b 55%);color:#f8fafc;font-family:Segoe UI,Arial,sans-serif}
+header{min-height:74px;padding:15px max(5%,calc((100% - 1120px)/2));display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #263650;background:#0d1728}
+.logo{font-size:24px;font-weight:800;letter-spacing:2px}.logo span{color:#38bdf8}
+.header-status{font-size:13px;color:#a7bad2}
+main{width:92%;max-width:1120px;margin:42px auto 55px}
+h1{font-size:clamp(27px,4vw,36px);margin:0 0 9px}.intro{color:var(--muted);line-height:1.7;margin:0 0 28px}
+.layout{display:grid;grid-template-columns:minmax(280px,390px) minmax(0,1fr);gap:22px;align-items:start}
+.card{background:rgba(17,29,49,.96);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 18px 50px #0003}
+.card h2{font-size:19px;margin:0 0 9px}.help{font-size:13px;color:var(--muted);line-height:1.65;margin:0 0 18px}
+label{display:block;font-size:13px;font-weight:650;margin:14px 0 7px;color:#dce7f5}
+input{width:100%;padding:13px 14px;border:1px solid #344967;border-radius:9px;background:#091426;color:#fff;font-size:15px;outline:none}
+input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #0ea5e922}
+button{border:0;border-radius:9px;padding:13px 17px;background:#0284c7;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+button:hover{background:#0369a1}button:disabled{opacity:.5;cursor:not-allowed}
+.primary{width:100%;margin-top:18px}.secondary{background:#334155}.danger{background:#b91c1c}
+.status{margin-top:16px;padding:13px 14px;background:#0b1729;border:1px solid #293c58;border-radius:10px;color:#bdd0e7;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.status.good{border-color:#166534;color:#bbf7d0}.status.bad{border-color:#991b1b;color:#fecaca}
+.viewer{padding:14px;min-height:360px;display:flex;flex-direction:column;gap:12px}
+.screen{width:100%;aspect-ratio:16/9;min-height:240px;max-height:70vh;background:#030712;border:1px solid #344967;border-radius:10px;object-fit:contain}
+.viewer-placeholder{display:flex;align-items:center;justify-content:center;text-align:center;color:#8396b1;min-height:300px;line-height:1.7;padding:20px}
+.viewer-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.viewer-actions button{min-width:130px}
+.security{margin-top:22px;border:1px solid #73551b;background:#30240f;color:#f9df9a;border-radius:12px;padding:16px;font-size:13px;line-height:1.7}
+.small{font-size:12px;color:#8295af;margin-top:12px;line-height:1.6}
+.hidden{display:none!important}
+footer{text-align:center;padding:26px;color:#71849e;font-size:12px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}main{margin:28px auto}.viewer{min-height:0}.screen{min-height:190px}}
 </style>
 </head>
 <body>
-
 <header>
- <div class="logo">REMOT <span>EYE</span></div>
- <div class="status">● SYSTEM ONLINE</div>
+ <div class="logo">REMOTE <span>EYE</span></div>
+ <div class="header-status" id="headerStatus">● Browser Viewer</div>
 </header>
-
 <main>
- <div class="welcome">
-  <h1>Remote Desktop Control</h1>
-  <p>Welcome to REMOT EYE. Connect to your computer securely.</p>
- </div>
-
- <div class="grid">
+ <h1>Remote Desktop Viewer</h1>
+ <p class="intro">Connect to your Windows REMOTE EYE Client using its Computer ID and one-time password. The Windows user must approve the connection before their screen is shared.</p>
+ <div class="layout">
   <section class="card">
-   <h2>Connect to Computer</h2>
-   <p>Enter the Remote Computer ID to request a connection.</p>
-   <input id="remoteID" placeholder="Enter Computer ID">
-   <button onclick="connect()">Connect Now →</button>
-   <div id="message" class="note">
-    Enter a valid Computer ID to begin.
+   <h2>Connect to your computer</h2>
+   <p class="help">Open REMOTE EYE on the Windows computer and enter the ID and 6-digit one-time password shown there.</p>
+   <label for="computerId">Windows Computer ID</label>
+   <input id="computerId" maxlength="10" autocomplete="off" placeholder="Example: A1B2C3D4E5">
+   <label for="oneTimePassword">One-time password</label>
+   <input id="oneTimePassword" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit password">
+   <label for="serverAddress">Connection server (WebSocket URL)</label>
+   <input id="serverAddress" type="url" spellcheck="false" value="wss://vihans.eye.lk" placeholder="wss://your-server.example">
+   <button class="primary" id="connectButton" type="button">Connect securely</button>
+   <div class="status" id="connectionStatus" role="status" aria-live="polite">Not connected. Enter your Windows Client ID and password to begin.</div>
+   <p class="small">The one-time password is valid for 5 minutes and can only be used once. Never share it with anyone you do not trust.</p>
+  </section>
+  <section class="card viewer">
+   <div>
+    <h2>Live computer screen</h2>
+    <p class="help">The video appears here after the Windows user approves your request.</p>
+   </div>
+   <div class="viewer-placeholder" id="viewerPlaceholder">Waiting for a secure connection…</div>
+   <video class="screen hidden" id="remoteScreen" autoplay playsinline controls></video>
+   <div class="viewer-actions">
+    <button class="danger" id="disconnectButton" type="button" disabled>Disconnect</button>
+    <span class="small" id="videoStatus">Screen not shared</span>
    </div>
   </section>
-
-  <section class="card">
-   <h2>My Computer</h2>
-   <p>Your computer identification panel.</p>
-   <div class="id">NOT CONNECTED</div>
-   <p>Open the REMOTE EYE Client page to view the client setup.</p>
-   <a href="./client.html" style="display:inline-block;margin-top:18px;padding:13px 22px;border-radius:8px;background:#15803d;color:white;text-decoration:none;font-weight:bold">Open Client Page →</a>
-   <div class="note">
-    The Client page is available. Live computer ID and one-time
-    password require the connection server to be hosted and configured.
-   </div>
-  </section>
  </div>
-
- <div class="note">
-  <strong>Security Notice</strong><br>
-  Remote access requires the other computer user's
-  explicit permission. The user can reject or disconnect
-  a remote session at any time.
- </div>
+ <div class="security"><strong>Security and privacy:</strong> This browser version is currently for screen viewing only. The Windows user must approve every connection. Browser mouse and keyboard control are not enabled. Closing this page or pressing Disconnect ends the session.</div>
 </main>
-
-<footer>
- REMOT EYE © 2026 | Secure Remote Desktop Project
-</footer>
-
+<footer>REMOTE EYE © 2026 | Secure Browser Viewer</footer>
 <script>
-function connect(){
- const id=document.getElementById('remoteID').value.trim();
- const msg=document.getElementById('message');
+(() => {
+ "use strict";
+ const byId = (id) => document.getElementById(id);
+ const idInput = byId("computerId");
+ const passwordInput = byId("oneTimePassword");
+ const serverInput = byId("serverAddress");
+ const connectButton = byId("connectButton");
+ const disconnectButton = byId("disconnectButton");
+ const statusBox = byId("connectionStatus");
+ const video = byId("remoteScreen");
+ const placeholder = byId("viewerPlaceholder");
+ const videoStatus = byId("videoStatus");
+ const headerStatus = byId("headerStatus");
+ let socket = null;
+ let peer = null;
+ let pendingIce = [];
+ let remoteDescriptionReady = false;
+ let intentionalClose = false;
+ let connecting = false;
 
- if(!id){
-  msg.textContent='Please enter a Computer ID.';
-  return;
+ function setStatus(message, state) {
+  statusBox.textContent = message;
+  statusBox.className = "status" + (state ? " " + state : "");
  }
-
- msg.textContent='Connection interface ready. Server connection is not configured yet.';
-}
+ function setHeader(message) { headerStatus.textContent = message; }
+ function send(message) {
+  if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+ }
+ function closePeer() {
+  if (peer) { peer.ontrack = null; peer.onicecandidate = null; peer.close(); peer = null; }
+  pendingIce = [];
+  remoteDescriptionReady = false;
+  video.pause();
+  video.srcObject = null;
+  video.classList.add("hidden");
+  placeholder.classList.remove("hidden");
+  placeholder.textContent = "Waiting for a secure connection…";
+  videoStatus.textContent = "Screen not shared";
+ }
+ function resetUi() {
+  connecting = false;
+  connectButton.disabled = false;
+  disconnectButton.disabled = true;
+  closePeer();
+ }
+ function disconnect(showMessage = true) {
+  intentionalClose = true;
+  send({type:"disconnect"});
+  closePeer();
+  if (socket) {
+   const old = socket;
+   socket = null;
+   if (old.readyState === WebSocket.OPEN || old.readyState === WebSocket.CONNECTING) old.close();
+  }
+  resetUi();
+  setHeader("● Disconnected");
+  if (showMessage) setStatus("Disconnected. The Windows Client is ready for another connection.", "");
+ }
+ function fail(message) {
+  setStatus(message, "bad");
+  setHeader("● Connection problem");
+  disconnectButton.disabled = true;
+  closePeer();
+  if (socket) { const old = socket; socket = null; old.close(); }
+  connecting = false;
+  connectButton.disabled = false;
+ }
+ async function startViewerPeer() {
+  closePeer();
+  peer = new RTCPeerConnection({
+   iceServers:[{urls:"stun:stun.l.google.com:19302"}]
+  });
+  peer.addTransceiver("video", {direction:"recvonly"});
+  peer.ontrack = (event) => {
+   const stream = event.streams && event.streams[0]
+    ? event.streams[0] : new MediaStream([event.track]);
+   video.srcObject = stream;
+   video.classList.remove("hidden");
+   placeholder.classList.add("hidden");
+   videoStatus.textContent = "Receiving live screen";
+   video.play().catch(() => { videoStatus.textContent = "Press Play to view the screen"; });
+  };
+  peer.onicecandidate = (event) => {
+   if (event.candidate) send({type:"ice", payload:event.candidate});
+  };
+  peer.onconnectionstatechange = () => {
+   if (!peer) return;
+   videoStatus.textContent = "WebRTC: " + peer.connectionState;
+   if (peer.connectionState === "failed" || peer.connectionState === "closed") {
+    setStatus("The video connection could not be established. Check the server and network, then reconnect.", "bad");
+   }
+  };
+  const offer = await peer.createOffer();
+  await peer.setLocalDescription(offer);
+  send({type:"offer", payload:peer.localDescription});
+ }
+ async function handleMessage(message) {
+  switch (message.type) {
+   case "connected":
+    send({type:"register", role:"viewer"});
+    break;
+   case "registered":
+    if (message.role !== "viewer") return fail("The server did not register this browser as a viewer.");
+    send({type:"request", targetId:idInput.value.trim().toUpperCase(), password:passwordInput.value.trim()});
+    setStatus("Connection request sent. Waiting for the Windows user to approve it…", "");
+    setHeader("● Waiting for approval");
+    break;
+   case "request_sent":
+    disconnectButton.disabled = false;
+    break;
+   case "accepted":
+    passwordInput.value = "";
+    setStatus("Connection approved. Negotiating secure video…", "good");
+    setHeader("● Approved");
+    disconnectButton.disabled = false;
+    try { await startViewerPeer(); }
+    catch (error) { fail("Could not start video: " + error.message); }
+    break;
+   case "answer":
+    if (!peer) return;
+    try {
+     await peer.setRemoteDescription(message.payload);
+     remoteDescriptionReady = true;
+     for (const candidate of pendingIce) await peer.addIceCandidate(candidate);
+     pendingIce = [];
+     setStatus("Secure connection established. Waiting for the screen video…", "good");
+    } catch (error) { fail("Video negotiation failed: " + error.message); }
+    break;
+   case "ice":
+    if (!peer || !message.payload) return;
+    try {
+     if (!remoteDescriptionReady) pendingIce.push(message.payload);
+     else await peer.addIceCandidate(message.payload);
+    } catch (error) { console.warn("ICE candidate rejected", error); }
+    break;
+   case "rejected":
+    fail("The Windows user rejected the connection request.");
+    break;
+   case "connection_request_expired":
+    fail("The approval request expired. Please reconnect and try again.");
+    break;
+   case "disconnected":
+    disconnect(false);
+    setStatus("The remote computer disconnected the session.", "");
+    break;
+   case "error":
+    fail(message.message || "The server returned an error.");
+    break;
+  }
+ }
+ connectButton.addEventListener("click", () => {
+  if (connecting || (socket && socket.readyState === WebSocket.OPEN)) return;
+  const targetId = idInput.value.trim().toUpperCase();
+  const password = passwordInput.value.trim();
+  const serverUrl = serverInput.value.trim();
+  if (!/^[A-F0-9]{10}$/.test(targetId)) return setStatus("Enter the 10-character Computer ID shown in the Windows Client.", "bad");
+  if (!/^\d{6}$/.test(password)) return setStatus("Enter the current 6-digit one-time password.", "bad");
+  let parsed;
+  try { parsed = new URL(serverUrl); } catch { return setStatus("Enter a valid WebSocket URL.", "bad"); }
+  if (parsed.protocol !== "wss:" && parsed.protocol !== "ws:") return setStatus("The server URL must start with wss:// or ws://.", "bad");
+  if (location.protocol === "https:" && parsed.protocol !== "wss:") return setStatus("Secure pages require a secure wss:// server address.", "bad");
+  connecting = true;
+  intentionalClose = false;
+  connectButton.disabled = true;
+  setStatus("Connecting to REMOTE EYE server…", "");
+  setHeader("● Connecting");
+  try {
+   socket = new WebSocket(serverUrl);
+   socket.addEventListener("message", async (event) => {
+    try { await handleMessage(JSON.parse(event.data)); }
+    catch (error) { fail("Could not process server message: " + error.message); }
+   });
+   socket.addEventListener("error", () => {
+    if (!intentionalClose) fail("Cannot reach the connection server. Check the server address and hosting status.");
+   });
+   socket.addEventListener("close", () => {
+    const wasIntentional = intentionalClose;
+    socket = null;
+    resetUi();
+    if (!wasIntentional && connecting) setStatus("The server closed the connection before registration.", "bad");
+    if (!wasIntentional) setHeader("● Disconnected");
+    connecting = false;
+   });
+  } catch (error) { fail("Could not open the server connection: " + error.message); }
+ });
+ disconnectButton.addEventListener("click", () => disconnect());
+ window.addEventListener("beforeunload", () => {
+  intentionalClose = true;
+  send({type:"disconnect"});
+  if (peer) peer.close();
+  if (socket) socket.close();
+ });
+})();
 </script>
 </body>
 </html>
-
