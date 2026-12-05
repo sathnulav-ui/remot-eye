@@ -320,6 +320,85 @@ test("signaling server enforces approval, permissions, validation and limits", a
       admin.socket.send(JSON.stringify({ type: "disconnect" }));
       await Promise.all([clientDisconnected, adminDisconnected]);
     });
+    await t.test("allow a browser viewer to connect with the client OTP, view signaling only, and disconnect", async () => {
+      const browserHost = await connectRegistered("client");
+      const viewer = await connectRegistered("viewer");
+
+      try {
+        assert.equal(viewer.result.role, "viewer");
+
+        const hostRequest = waitForMessage(
+          browserHost.socket,
+          (message) => message.type === "connection_request"
+        );
+        const viewerSent = waitForMessage(
+          viewer.socket,
+          (message) => message.type === "request_sent"
+        );
+
+        viewer.socket.send(JSON.stringify({
+          type: "request",
+          targetId: browserHost.result.id,
+          password: browserHost.result.oneTimePassword
+        }));
+
+        const [request] = await Promise.all([hostRequest, viewerSent]);
+        assert.ok(request.requestId);
+
+        const hostAccepted = waitForMessage(
+          browserHost.socket,
+          (message) => message.type === "accepted"
+        );
+        const viewerAccepted = waitForMessage(
+          viewer.socket,
+          (message) => message.type === "accepted"
+        );
+
+        browserHost.socket.send(JSON.stringify({
+          type: "accept",
+          requestId: request.requestId
+        }));
+
+        const [hostSession, viewerSession] = await Promise.all([
+          hostAccepted,
+          viewerAccepted
+        ]);
+        assert.equal(hostSession.sessionId, viewerSession.sessionId);
+
+        const forwardedOffer = waitForMessage(
+          browserHost.socket,
+          (message) => message.type === "offer"
+        );
+        viewer.socket.send(JSON.stringify({
+          type: "offer",
+          payload: { type: "offer", sdp: "browser-viewer-test" }
+        }));
+        const offer = await forwardedOffer;
+        assert.equal(offer.payload.sdp, "browser-viewer-test");
+
+        const controlPromptCheck = expectNoMessage(
+          browserHost.socket,
+          (message) => message.type === "control_permission_request"
+        );
+        viewer.socket.send(JSON.stringify({ type: "control_request" }));
+        await controlPromptCheck;
+
+        const hostDisconnected = waitForMessage(
+          browserHost.socket,
+          (message) => message.type === "disconnected"
+        );
+        const viewerDisconnected = waitForMessage(
+          viewer.socket,
+          (message) => message.type === "disconnected"
+        );
+        viewer.socket.send(JSON.stringify({ type: "disconnect" }));
+        await Promise.all([hostDisconnected, viewerDisconnected]);
+      } finally {
+        browserHost.socket.terminate();
+        viewer.socket.terminate();
+      }
+    });
+
   } finally {
     client.socket.terminate();
     admin.socket.terminate();
