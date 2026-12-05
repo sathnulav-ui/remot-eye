@@ -285,41 +285,6 @@ test("signaling server enforces approval, permissions, validation and limits", a
       await revokedInputCheck;
     });
 
-    await t.test("apply per-IP request rate limit", async () => {
-      let offlineResponses = 0;
-      let limitedResponses = 0;
-
-      for (let i = 0; i < 10; i++) {
-        const response = waitForMessage(admin.socket, (message) => message.type === "error");
-        admin.socket.send(JSON.stringify({
-          type: "request",
-          targetId: "FFFFFFFFFF",
-          password: "000000"
-        }));
-        const result = await response;
-
-        if (/offline/i.test(result.message)) offlineResponses++;
-        if (/too many connection attempts/i.test(result.message)) {
-          limitedResponses++;
-        }
-      }
-
-      assert.ok(offlineResponses > 0, "Expected offline responses before rate limit");
-      assert.ok(limitedResponses > 0, "Expected requests to be rate limited");
-    });
-
-    await t.test("disconnect closes the session on both ends", async () => {
-      const clientDisconnected = waitForMessage(
-        client.socket,
-        (message) => message.type === "disconnected"
-      );
-      const adminDisconnected = waitForMessage(
-        admin.socket,
-        (message) => message.type === "disconnected"
-      );
-      admin.socket.send(JSON.stringify({ type: "disconnect" }));
-      await Promise.all([clientDisconnected, adminDisconnected]);
-    });
     await t.test("allow a browser viewer to connect with the client OTP, view signaling only, and disconnect", async () => {
       const browserHost = await connectRegistered("client");
       const viewer = await connectRegistered("viewer");
@@ -398,6 +363,43 @@ test("signaling server enforces approval, permissions, validation and limits", a
         viewer.socket.terminate();
       }
     });
+
+    await t.test("apply per-IP request rate limit", async () => {
+      let offlineResponses = 0;
+      let limitedResponses = 0;
+
+      for (let i = 0; i < 10; i++) {
+        const response = waitForMessage(admin.socket, (message) => message.type === "error");
+        admin.socket.send(JSON.stringify({
+          type: "request",
+          targetId: "FFFFFFFFFF",
+          password: "000000"
+        }));
+        const result = await response;
+
+        if (/offline/i.test(result.message)) offlineResponses++;
+        if (/too many connection attempts/i.test(result.message)) {
+          limitedResponses++;
+        }
+      }
+
+      assert.ok(offlineResponses > 0, "Expected offline responses before rate limit");
+      assert.ok(limitedResponses > 0, "Expected requests to be rate limited");
+    });
+
+    await t.test("disconnect closes the session on both ends", async () => {
+      const clientDisconnected = waitForMessage(
+        client.socket,
+        (message) => message.type === "disconnected"
+      );
+      const adminDisconnected = waitForMessage(
+        admin.socket,
+        (message) => message.type === "disconnected"
+      );
+      admin.socket.send(JSON.stringify({ type: "disconnect" }));
+      await Promise.all([clientDisconnected, adminDisconnected]);
+    });
+
 
   } finally {
     client.socket.terminate();
