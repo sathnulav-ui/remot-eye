@@ -6,40 +6,38 @@
 <meta name="theme-color" content="#0b1220">
 <title>REMOTE EYE | Browser Viewer</title>
 <style>
-:root{color-scheme:dark;--bg:#080e1b;--panel:#111d31;--line:#293c58;--muted:#9aabc2;--blue:#0ea5e9;--green:#22c55e;--red:#ef4444}
+:root{color-scheme:light;--bg:#f5f8ff;--panel:#fff;--line:#e4eaf3;--muted:#66758b;--blue:#1769e0;--blue-dark:#1255b8;--green:#16865b;--red:#c83d4b}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#142641 0,#080e1b 55%);color:#f8fafc;font-family:Segoe UI,Arial,sans-serif}
-header{min-height:74px;padding:15px max(5%,calc((100% - 1120px)/2));display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #263650;background:#0d1728}
-.logo{font-size:24px;font-weight:800;letter-spacing:2px}.logo span{color:#38bdf8}
-.header-status{font-size:13px;color:#a7bad2}
-main{width:92%;max-width:1120px;margin:42px auto 55px}
-h1{font-size:clamp(27px,4vw,36px);margin:0 0 9px}.intro{color:var(--muted);line-height:1.7;margin:0 0 28px}
+body{margin:0;min-height:100vh;background:linear-gradient(180deg,#eef5ff 0,#f8faff 300px,#f7f9fc 100%);color:#17243a;font-family:Inter,"Segoe UI",Arial,sans-serif}
+header{min-height:76px;padding:14px max(5%,calc((100% - 1160px)/2));display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e6edf7;background:rgba(255,255,255,.94);box-shadow:0 3px 18px #1d3c6810;position:sticky;top:0;z-index:5;backdrop-filter:blur(12px)}
+.logo{display:flex;align-items:center;gap:11px;font-size:22px;font-weight:850;letter-spacing:1.2px;color:#172b49}.logo-mark{width:39px;height:39px;border-radius:13px;background:linear-gradient(145deg,#287cf0,#1554bd);display:grid;place-items:center;color:white;font-size:20px;box-shadow:0 6px 15px #1769e033}.logo span:last-child{color:#1769e0}
+.header-status{font-size:13px;color:#63748c;background:#f2f6fc;border:1px solid #e6edf6;padding:8px 12px;border-radius:999px}
+main{width:92%;max-width:1160px;margin:42px auto 55px}
+h1{font-size:clamp(28px,4vw,38px);letter-spacing:-1px;margin:0 0 10px;color:#172b49}.intro{color:var(--muted);line-height:1.75;margin:0 0 28px;max-width:760px;font-size:15px}
 .layout{display:grid;grid-template-columns:minmax(280px,390px) minmax(0,1fr);gap:22px;align-items:start}
-.card{background:rgba(17,29,49,.96);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 18px 50px #0003}
-.card h2{font-size:19px;margin:0 0 9px}.help{font-size:13px;color:var(--muted);line-height:1.65;margin:0 0 18px}
-label{display:block;font-size:13px;font-weight:650;margin:14px 0 7px;color:#dce7f5}
-input{width:100%;padding:13px 14px;border:1px solid #344967;border-radius:9px;background:#091426;color:#fff;font-size:15px;outline:none}
-input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #0ea5e922}
-button{border:0;border-radius:9px;padding:13px 17px;background:#0284c7;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
-button:hover{background:#0369a1}button:disabled{opacity:.5;cursor:not-allowed}
-.primary{width:100%;margin-top:18px}.secondary{background:#334155}.danger{background:#b91c1c}
-.status{margin-top:16px;padding:13px 14px;background:#0b1729;border:1px solid #293c58;border-radius:10px;color:#bdd0e7;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
-.status.good{border-color:#166534;color:#bbf7d0}.status.bad{border-color:#991b1b;color:#fecaca}
-.viewer{padding:14px;min-height:360px;display:flex;flex-direction:column;gap:12px}
-.screen{width:100%;aspect-ratio:16/9;min-height:240px;max-height:70vh;background:#030712;border:1px solid #344967;border-radius:10px;object-fit:contain}
-.viewer-placeholder{display:flex;align-items:center;justify-content:center;text-align:center;color:#8396b1;min-height:300px;line-height:1.7;padding:20px}
-.viewer-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.viewer-actions button{min-width:130px}
-.security{margin-top:22px;border:1px solid #73551b;background:#30240f;color:#f9df9a;border-radius:12px;padding:16px;font-size:13px;line-height:1.7}
-.small{font-size:12px;color:#8295af;margin-top:12px;line-height:1.6}
-.hidden{display:none!important}
-footer{text-align:center;padding:26px;color:#71849e;font-size:12px}
-@media(max-width:800px){.layout{grid-template-columns:1fr}main{margin:28px auto}.viewer{min-height:0}.screen{min-height:190px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:25px;box-shadow:0 12px 34px #1c3b6710}
+.card h2{font-size:19px;letter-spacing:-.25px;margin:0 0 9px;color:#1b2e4b}.help{font-size:13px;color:var(--muted);line-height:1.7;margin:0 0 18px}
+label{display:block;font-size:13px;font-weight:700;margin:15px 0 7px;color:#34445d}
+input{width:100%;padding:13px 14px;border:1px solid #d8e1ed;border-radius:11px;background:#fbfdff;color:#17243a;font-size:15px;outline:none;transition:border-color .18s,box-shadow .18s}
+input::placeholder{color:#9aa8ba}input:focus{border-color:#4d91ed;box-shadow:0 0 0 4px #287cf018;background:#fff}
+button{border:0;border-radius:11px;padding:13px 17px;background:linear-gradient(135deg,#287cf0,#155bc8);color:#fff;font-weight:750;font-size:14px;cursor:pointer;box-shadow:0 7px 16px #1769e026;transition:transform .15s,box-shadow .15s,filter .15s}
+button:hover{filter:brightness(.97);box-shadow:0 9px 20px #1769e033;transform:translateY(-1px)}button:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:none}
+.primary{width:100%;margin-top:19px}.secondary{background:#eaf1fb;color:#294463;box-shadow:none}.danger{background:#fff0f1;color:#b52e3c;border:1px solid #f5d5d9;box-shadow:none}
+.status{margin-top:16px;padding:13px 14px;background:#f4f7fc;border:1px solid #e3eaf4;border-radius:12px;color:#53647b;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.status.good{background:#effaf5;border-color:#c9edda;color:#16734f}.status.bad{background:#fff3f3;border-color:#f4d5d5;color:#b52e3c}
+.viewer{padding:22px;min-height:360px;display:flex;flex-direction:column;gap:12px}
+.screen{width:100%;aspect-ratio:16/9;min-height:240px;max-height:70vh;background:#101827;border:1px solid #dbe3ee;border-radius:14px;object-fit:contain}
+.viewer-placeholder{display:flex;align-items:center;justify-content:center;text-align:center;color:#8391a5;min-height:300px;line-height:1.7;padding:20px;background:linear-gradient(145deg,#f8faff,#f0f5fc);border:1px dashed #d7e1ef;border-radius:14px}
+.viewer-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.viewer-actions button{min-width:130px}
+.security{margin-top:22px;border:1px solid #dce8f8;background:#eef5ff;color:#405875;border-radius:15px;padding:16px 18px;font-size:13px;line-height:1.75}.security strong{color:#244c82}
+.small{font-size:12px;color:#8391a5;margin-top:12px;line-height:1.65}.hidden{display:none!important}
+footer{text-align:center;padding:26px;color:#8996a8;font-size:12px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}main{margin:28px auto}.viewer{min-height:0}.screen{min-height:190px}header{padding-left:4%;padding-right:4%}}
 </style>
 </head>
 <body>
 <header>
- <div class="logo">REMOTE <span>EYE</span></div>
+ <div class="logo"><span class="logo-mark">◉</span><span>REMOTE <span>EYE</span></span></div>
  <div class="header-status" id="headerStatus">● Browser Viewer</div>
 </header>
 <main>
