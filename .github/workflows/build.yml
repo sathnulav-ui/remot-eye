@@ -47,6 +47,7 @@ jobs:
         run: |
           Copy-Item "publish/REMOT-EYE.exe" "publish/RemoteEYE Admin.exe"
           Copy-Item "publish/REMOT-EYE.exe" "publish/RemoteEYE Client.exe"
+          Copy-Item "client/Resources/remote-eye.ico" "publish/REMOTE-EYE.ico"
 
       - name: Upload Windows App
         uses: actions/upload-artifact@v4

@@ -17,9 +17,10 @@ OutputBaseFilename=REMOTE-EYE-Setup-{#MyAppVersion}
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\client\Resources\remote-eye.ico
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64
-UninstallDisplayIcon={app}\{#MyAdminExeName}
+UninstallDisplayIcon={app}\REMOTE-EYE.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -31,10 +32,10 @@ Name: "desktopicons"; Description: "Create desktop shortcuts for Admin and Clien
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\REMOTE EYE\RemoteEYE Admin"; Filename: "{app}\{#MyAdminExeName}"
-Name: "{autoprograms}\REMOTE EYE\RemoteEYE Client"; Filename: "{app}\{#MyClientExeName}"
-Name: "{autodesktop}\RemoteEYE Admin"; Filename: "{app}\{#MyAdminExeName}"; Tasks: desktopicons
-Name: "{autodesktop}\RemoteEYE Client"; Filename: "{app}\{#MyClientExeName}"; Tasks: desktopicons
+Name: "{autoprograms}\REMOTE EYE\RemoteEYE Admin"; Filename: "{app}\{#MyAdminExeName}"; IconFilename: "{app}\REMOTE-EYE.ico"
+Name: "{autoprograms}\REMOTE EYE\RemoteEYE Client"; Filename: "{app}\{#MyClientExeName}"; IconFilename: "{app}\REMOTE-EYE.ico"
+Name: "{autodesktop}\RemoteEYE Admin"; Filename: "{app}\{#MyAdminExeName}"; IconFilename: "{app}\REMOTE-EYE.ico"; Tasks: desktopicons
+Name: "{autodesktop}\RemoteEYE Client"; Filename: "{app}\{#MyClientExeName}"; IconFilename: "{app}\REMOTE-EYE.ico"; Tasks: desktopicons
 
 [Run]
 Filename: "{app}\{#MyAdminExeName}"; Description: "Launch REMOTE EYE Admin"; Flags: postinstall nowait skipifsilent
